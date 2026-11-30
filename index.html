@@ -1,0 +1,1061 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>도플러 정밀 측정기</title>
+<link rel="icon" href="data:,">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@500;700;800&family=Noto+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: 실험실 계측기 — 차분하고 정확하게, 고등학생이 바로 쓸 수 있게
+   IDEA: 밤의 관측소 스펙트럼 분석기. 다가오면 파랑(높은 소리), 멀어지면 빨강(낮은 소리)
+   PICTURE: 첫 화면은 살아 움직이는 진동수 그래프와 큰 숫자 판
+   COLOUR and TYPE: 남색 바탕 #0b1433, 청록 #4fc1c6=가까워짐, 빨강 #e8452c=멀어짐, 노랑 #f7e463=기준 f0 / Red Hat Display 숫자 + Noto Sans KR 본문
+   LAYOUT: 한 줄 탭 → 숫자 판 → 그래프 → 버튼 → 설정. 600px 아래에서는 한 열 */
+:root{color-scheme:dark;--bg:#0b1433;--panel:#111c44;--panel2:#16235a;--line:#26357a;--ink:#eef2ff;--muted:#9aa7d8;--near:#4fc1c6;--far:#e8452c;--ref:#f7e463;--bin:#7c86b3;--ok:#5fd38d;--warn:#f7a63b}
+:root[data-theme=light],:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Noto Sans KR",system-ui,sans-serif;overflow-x:clip}
+.num,b,.big{font-family:"Red Hat Display","Noto Sans KR",sans-serif;font-variant-numeric:tabular-nums}
+header{padding:18px max(4vw,14px) 6px;display:flex;flex-wrap:wrap;align-items:flex-end;gap:6px 16px}
+h1{font:800 clamp(24px,4.4vw,36px)/1.05 "Red Hat Display","Noto Sans KR",sans-serif;margin:0;letter-spacing:-.01em}
+.sub{color:var(--muted);font-size:14px;margin:0;flex:1 1 260px}
+.pill{font-size:13px;padding:4px 10px;border-radius:99px;background:var(--panel2);color:var(--muted);white-space:nowrap}
+.pill.on{background:#123d3f;color:var(--near)}
+nav{position:sticky;top:0;z-index:5;background:var(--bg);display:flex;gap:4px;overflow-x:auto;padding:8px max(4vw,14px);border-bottom:1px solid var(--line)}
+nav button{flex:none;border:0;background:none;color:var(--muted);font:500 15px "Noto Sans KR",sans-serif;padding:10px 14px;border-radius:10px;min-height:44px;cursor:pointer}
+nav button[aria-selected=true]{background:var(--panel2);color:var(--ink)}
+main{max-width:1240px;margin:0 auto;padding:14px max(4vw,14px) 40px}
+.tab{display:none}.tab.show{display:block}
+.readout{display:grid;grid-template-columns:minmax(0,1.6fr) repeat(4,minmax(0,1fr));gap:10px;margin-bottom:12px}
+.cell{background:var(--panel);border-radius:14px;padding:10px 14px}
+.cell label{display:block;font-size:13px;color:var(--muted)}
+.cell b{font-size:24px;font-weight:700;white-space:nowrap}
+.cell em{display:block;font-style:normal;font-size:13px}
+.big{font-size:clamp(34px,6vw,52px);font-weight:800;line-height:1.05;white-space:nowrap}
+.big small{font-size:18px;color:var(--muted);margin-left:4px;font-weight:500}
+.near{color:var(--near)}.far{color:var(--far)}
+.badge{display:inline-block;margin-top:6px;font-size:13px;padding:3px 10px;border-radius:99px;background:var(--panel2);color:var(--muted)}
+.badge.ok{background:#173f2c;color:var(--ok)}.badge.no{background:#46300f;color:var(--warn)}
+.fig{position:relative;height:300px;background:var(--panel);border-radius:14px;margin-bottom:10px;touch-action:pan-y}
+.fig.short{height:170px}.fig canvas{position:absolute;inset:0;width:100%;height:100%}
+.fig canvas{cursor:grab}.fig.sel canvas{cursor:crosshair}
+.tools{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:-2px 0 10px}.tools .hint{flex:1 1 220px;margin:0}
+button.tb{border:1px solid var(--line);background:var(--panel);color:var(--muted);font:500 13px "Noto Sans KR",sans-serif;padding:6px 10px;border-radius:10px;min-height:36px;cursor:pointer}button.tb.on{background:var(--panel2);color:var(--near);border-color:var(--near)}
+.row{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
+button.btn,label.btn{border:1px solid var(--line);background:var(--panel2);color:var(--ink);font:500 15px "Noto Sans KR",sans-serif;padding:10px 16px;border-radius:12px;min-height:44px;cursor:pointer}
+button.btn.main{background:var(--near);border-color:var(--near);color:#062024;font-weight:700}
+button.btn.warn{background:#46300f;border-color:var(--warn);color:var(--warn)}
+button.btn.rec{background:var(--far);border-color:var(--far);color:#fff;font-weight:700}
+button.btn:disabled{opacity:.4;cursor:not-allowed}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--ref);outline-offset:2px}
+.msg{min-height:22px;font-size:14px;color:var(--warn)}
+.card{background:var(--panel);border-radius:14px;padding:14px 16px;margin:10px 0}
+.card h3,details summary{font:700 17px "Noto Sans KR",sans-serif;margin:0 0 8px}
+details summary{cursor:pointer;min-height:32px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:10px 14px}
+.grid label{display:flex;flex-direction:column;font-size:13px;color:var(--muted);gap:4px}
+input,select{font:16px "Noto Sans KR",sans-serif;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:9px 10px;min-height:44px;width:100%}
+.hint{font-size:13px;color:var(--muted);margin:4px 0}
+.calc{font-family:"Red Hat Display","Noto Sans KR",sans-serif;font-variant-numeric:tabular-nums;background:var(--bg);border-radius:10px;padding:10px 12px;margin:6px 0;overflow-wrap:anywhere}
+.kv{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin:8px 0}
+.kv div{background:var(--bg);border-radius:10px;padding:8px 10px}
+.kv span{display:block;font-size:12px;color:var(--muted)}.kv b{font-size:19px}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{padding:7px 8px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+th{color:var(--muted);font-weight:500}td:first-child,th:first-child{text-align:left}
+button.x{border:0;background:none;color:var(--muted);font-size:16px;min-width:36px;min-height:36px;border-radius:8px;cursor:pointer}button.x:hover{color:var(--far);background:var(--panel2)}
+.pass{color:var(--ok);font-weight:700}.fail{color:var(--warn);font-weight:700}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px}
+.feat{background:var(--panel);border-radius:14px;padding:14px 16px}
+.feat h3{margin:0 0 6px;font-size:17px}.feat p{margin:6px 0;font-size:15px}
+.feat .tag{font-size:12px;color:var(--ref)}
+.tone{display:flex;flex-direction:column;align-items:center;gap:12px;padding:26px 16px;background:var(--panel);border-radius:14px}
+.tone .big{font-size:clamp(46px,10vw,80px)}
+.legend{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:13px;color:var(--muted);margin:-4px 0 8px}
+.legend i{display:inline-block;width:16px;height:3px;border-radius:2px;vertical-align:middle;margin-right:5px}
+footer{color:var(--muted);font-size:13px;text-align:center;padding:20px 14px 30px;border-top:1px solid var(--line)}
+@media(max-width:860px){.readout{grid-template-columns:repeat(2,minmax(0,1fr))}.readout .cell:first-child{grid-column:1/-1}.two{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){.fig{height:250px}.fig.short{height:150px}.cell b{font-size:20px}table{font-size:13px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<header>
+  <h1>도플러 정밀 측정기</h1>
+  <p class="sub">정지 보정 · 보간 FFT · 원운동 자동 분석 — 느린 속력도 믿을 수 있는지 숫자로 보여 주는 측정 앱</p>
+  <span class="pill" id="micPill">마이크 꺼짐</span>
+</header>
+<nav role="tablist">
+  <button role="tab" data-tab="measure" aria-selected="true">측정</button>
+  <button role="tab" data-tab="analyze" aria-selected="false">분석</button>
+  <button role="tab" data-tab="tone" aria-selected="false">음원</button>
+  <button role="tab" data-tab="verify" aria-selected="false">검증</button>
+  <button role="tab" data-tab="theory" aria-selected="false">원리·사용법</button>
+</nav>
+<main>
+<!-- ================= 측정 ================= -->
+<section class="tab show" id="tab-measure">
+  <div class="readout">
+    <div class="cell"><label>들린 진동수 f (보간)</label><div class="big"><span id="rF">----.--</span><small>Hz</small></div><span class="badge" id="rRel">정지 보정 전</span></div>
+    <div class="cell"><label>Δf = f − f₀</label><b id="rDf">—</b></div>
+    <div class="cell"><label>속력</label><b id="rV">—</b><em id="rDir"></em></div>
+    <div class="cell"><label>FFT 칸 값 (보간 전)</label><b id="rBin">—</b></div>
+    <div class="cell"><label>신호 세기 (SNR)</label><b id="rSnr">—</b></div>
+  </div>
+  <div class="legend"><span><i style="background:var(--near)"></i>보간한 진동수</span><span><i style="background:var(--bin)"></i>FFT 칸 값(계단)</span><span><i style="background:var(--ref)"></i>기준 f₀</span><span><i style="background:rgba(247,228,99,.35);height:9px"></i>정지와 구별 안 되는 범위(±2σ)</span></div>
+  <div class="fig"><canvas id="cvF" aria-label="시간에 따른 진동수 그래프"></canvas></div>
+  <div class="fig short"><canvas id="cvV" aria-label="시간에 따른 속력 그래프"></canvas></div>
+  <div class="tools" id="toolsM"><span class="hint">끌기 = 이동 · 두 손가락 벌리기/휠 = 확대 · 두 번 누르기 = 전체</span><button class="tb" data-z="x+">시간 확대</button><button class="tb" data-z="x-">시간 축소</button><button class="tb" data-z="y+">세로 확대</button><button class="tb" data-z="y-">세로 축소</button><button class="tb" data-z="fit">전체 보기</button><button class="tb on" data-z="follow" id="bFollow">실시간 따라가는 중</button></div>
+  <div class="row">
+    <button class="btn main" id="bMic">마이크 켜기</button>
+    <button class="btn" id="bRec" disabled>● 기록 시작</button>
+    <button class="btn" id="bCal" disabled>정지 보정 (3초)</button>
+    <button class="btn" id="bSave" disabled>CSV 저장</button>
+    <button class="btn" id="bToA" disabled>분석 탭으로 보내기</button>
+    <button class="btn" id="bClr" disabled>기록 지우기</button>
+  </div>
+  <div class="msg" id="msg"></div>
+  <div class="card" id="calCard" hidden></div>
+  <div class="card">
+    <h3>측정 설정</h3>
+    <div class="grid">
+      <label>실험 종류<select id="sMode"><option value="source">직선 · 음원 폰이 움직임</option><option value="observer">직선 · 수신 폰이 움직임</option><option value="circle">원운동</option></select></label>
+      <label id="lWho">원운동에서 도는 폰<select id="sWho"><option value="source">음원 폰</option><option value="observer">수신 폰</option></select></label>
+      <label>기준 진동수 f₀ (Hz)<input id="sF0" type="number" step="0.01" inputmode="decimal"></label>
+      <label>기온 T (℃)<input id="sT" type="number" step="0.1" inputmode="decimal"></label>
+      <label>창 길이 N (샘플)<select id="sN"><option>2048</option><option>4096</option><option>8192</option><option>16384</option></select></label>
+      <label>탐색 범위 ± (Hz)<input id="sRange" type="number" step="1" min="5" inputmode="numeric"></label>
+      <label>갱신 간격 (ms)<input id="sHop" type="number" step="5" min="10" inputmode="numeric"></label>
+      <label>최소 SNR (dB)<input id="sSnr" type="number" step="1" inputmode="numeric"></label>
+    </div>
+    <p class="hint" id="info"></p>
+  </div>
+</section>
+
+<!-- ================= 분석 ================= -->
+<section class="tab" id="tab-analyze">
+  <div class="card">
+    <h3>1. 데이터 고르기</h3>
+    <div class="row">
+      <button class="btn" id="aFromLive">방금 측정한 기록 가져오기</button>
+      <label class="btn" for="aFile" style="display:inline-flex;align-items:center">CSV 파일 열기 (phyphox·이 앱)</label>
+      <input id="aFile" type="file" accept=".csv,text/csv,text/plain" multiple hidden>
+      <select id="aSet" style="flex:1 1 220px;width:auto"><option value="">불러온 데이터 없음</option></select>
+      <button class="btn" id="aDel" disabled>이 데이터 지우기</button>
+    </div>
+    <p class="hint">phyphox는 도플러 효과 결과를 zip으로 내보내요. 압축을 풀면 나오는 "Frequency and speed.csv"를 열면 돼요.</p>
+  </div>
+  <div class="card">
+    <h3>2. 조건 넣기</h3>
+    <div class="grid">
+      <label>실험 종류<select id="aMode"><option value="source">직선 · 음원 이동</option><option value="observer">직선 · 관찰자 이동</option><option value="circle">원운동</option></select></label>
+      <label>f₀ (Hz)<input id="aF0" type="number" step="0.01" inputmode="decimal"></label>
+      <label>기온 T (℃)<input id="aT" type="number" step="0.1" inputmode="decimal"></label>
+      <label class="lin">독립 측정 거리 (m)<input id="aDist" type="number" step="0.01" inputmode="decimal"></label>
+      <label class="lin">통과 시간 (s)<input id="aTime" type="number" step="0.01" inputmode="decimal"></label>
+      <label class="cir">반지름 r (m)<input id="aR" type="number" step="0.001" inputmode="decimal"></label>
+      <label class="cir">바퀴 수<input id="aTurns" type="number" step="1" inputmode="numeric"></label>
+      <label class="cir">그 바퀴의 시간 (s)<input id="aTurnTime" type="number" step="0.01" inputmode="decimal"></label>
+    </div>
+    <p class="hint" id="aV"></p>
+  </div>
+  <div class="legend"><span><i style="background:var(--near)"></i>진동수</span><span><i style="background:var(--ref)"></i>f₀</span><span><i style="background:rgba(79,193,198,.25);height:9px"></i>고른 구간</span><span class="cir">▼ 봉우리(가까워짐) ▲ 골(멀어짐)</span></div>
+  <div class="fig sel"><canvas id="cvA" aria-label="분석할 진동수 그래프. 끌어서 구간 선택"></canvas></div>
+  <div class="tools" id="toolsA"><button class="tb on" data-z="sel">구간 선택</button><button class="tb" data-z="pan">이동·확대</button><button class="tb" data-z="x+">시간 확대</button><button class="tb" data-z="x-">시간 축소</button><button class="tb" data-z="y+">세로 확대</button><button class="tb" data-z="y-">세로 축소</button><button class="tb" data-z="fit">전체 보기</button></div>
+  <p class="hint" id="aHint">그래프를 <b>가로로 끌어서</b> 계산할 구간을 고르세요. 두 손가락으로 벌리거나 마우스 휠로 확대할 수 있어요.</p>
+  <div class="row">
+    <button class="btn" id="aAuto">자동 구간 찾기</button>
+    <button class="btn" id="aAll">전체 선택</button>
+    <button class="btn" id="aStill">이 구간을 정지 구간으로</button>
+    <button class="btn main" id="aAdd" disabled>결과 표에 추가</button>
+  </div>
+  <div class="card" id="aStillCard" hidden></div>
+  <div class="card" id="aRes"><p class="hint">데이터를 불러오고 구간을 고르면 결과가 여기에 나와요.</p></div>
+  <div class="card">
+    <h3>결과 표</h3>
+    <div class="scroll"><table id="aTable"></table></div>
+    <div class="row"><button class="btn" id="aCopy">표 복사</button><button class="btn" id="aCsv">CSV 저장</button><button class="btn" id="aClear">표 비우기</button></div>
+    <p class="hint" id="aCopyMsg"></p>
+  </div>
+</section>
+
+<!-- ================= 음원 ================= -->
+<section class="tab" id="tab-tone">
+  <div class="tone">
+    <div class="big"><span id="tF">4000</span><small>Hz</small></div>
+    <div class="grid" style="width:min(520px,100%)">
+      <label>진동수 (Hz)<input id="tFreq" type="number" step="1" inputmode="numeric"></label>
+      <label>음량<input id="tVol" type="range" min="0" max="1" step="0.05" value="0.6" style="padding:0"></label>
+    </div>
+    <button class="btn main" id="tPlay">소리 켜기</button>
+    <p class="hint" style="text-align:center;max-width:520px">이 폰을 <b>음원</b>으로 쓸 때 켜세요. 다른 폰은 측정 탭에서 마이크를 켭니다. 화면이 꺼지면 소리가 멈출 수 있으니 화면을 켜 두세요. 측정할 때는 한 폰으로 소리와 측정을 동시에 하지 않아요.</p>
+  </div>
+</section>
+
+<!-- ================= 검증 ================= -->
+<section class="tab" id="tab-verify">
+  <div class="card">
+    <h3>가짜 소리로 앱 검증하기</h3>
+    <p class="hint">정답(참값)을 아는 소리를 컴퓨터로 만들어, 측정 탭과 <b>똑같은 계산</b>으로 분석해요. 폰 두 대 없이도 앱이 맞게 계산하는지 확인할 수 있어요.</p>
+    <div class="grid">
+      <label>상황<select id="vKind"><option value="still">정지 (보정·정밀도 확인)</option><option value="line">직선: 다가옴 → 멀어짐</option><option value="circle">원운동</option></select></label>
+      <label>실제 음원 진동수 (Hz)<input id="vSrc" type="number" step="0.01" value="4000.37"></label>
+      <label>움직이는 폰<select id="vWho"><option value="source">음원 폰</option><option value="observer">수신 폰</option></select></label>
+      <label class="vl">속력 v (m/s)<input id="vV" type="number" step="0.01" value="0.10"></label>
+      <label class="vc">반지름 r (m)<input id="vR" type="number" step="0.001" value="0.265"></label>
+      <label class="vc">주기 T (s)<input id="vTp" type="number" step="0.01" value="1.00"></label>
+      <label class="vc">원 중심~수신 폰 거리 (m)<input id="vD" type="number" step="0.1" value="1.0"></label>
+      <label>잡음 SNR (dB)<input id="vSnr" type="number" step="1" value="0"></label>
+    </div>
+    <div class="row"><button class="btn main" id="vRun">가짜 소리로 시험하기</button><button class="btn" id="vToA" disabled>분석 탭으로 보내기</button></div>
+    <p class="hint" id="vMsg">기준 f₀는 측정 설정의 값, 창 길이 N과 탐색 범위도 측정 설정을 써요.</p>
+  </div>
+  <div class="legend"><span><i style="background:var(--ref)"></i>참값</span><span><i style="background:var(--bin)"></i>FFT 칸 값(보간 전)</span><span><i style="background:var(--near)"></i>앱이 보간한 값</span></div>
+  <div class="fig"><canvas id="cvT" aria-label="검증 결과 그래프"></canvas></div>
+  <div class="tools" id="toolsT"><span class="hint">끌기 = 이동 · 두 손가락 벌리기/휠 = 확대 · 두 번 누르기 = 전체</span><button class="tb" data-z="x+">시간 확대</button><button class="tb" data-z="x-">시간 축소</button><button class="tb" data-z="y+">세로 확대</button><button class="tb" data-z="y-">세로 축소</button><button class="tb" data-z="fit">전체 보기</button></div>
+  <div class="card"><h3>검증 결과</h3><div class="scroll"><table id="vTable"><tr><td class="hint">아직 시험하지 않았어요.</td></tr></table></div></div>
+</section>
+
+<!-- ================= 원리·사용법 ================= -->
+<section class="tab" id="tab-theory">
+  <div class="card">
+    <h3>쓰는 공식</h3>
+    <div class="calc">관찰자(수신 폰)가 움직일 때 &nbsp; v = V (f − f₀) ÷ f₀</div>
+    <div class="calc">음원 폰이 움직일 때 &nbsp; v = V (f − f₀) ÷ f</div>
+    <div class="calc">원운동 &nbsp; v ≈ V (f_max − f_min) ÷ (2 f₀) &nbsp;&nbsp; 독립 측정 v = 2πr ÷ T</div>
+    <div class="calc">소리 속력 &nbsp; V = 331 + 0.6 T &nbsp;&nbsp;&nbsp; 오차율 = |앱 값 − 독립 측정| ÷ 독립 측정 × 100</div>
+    <p class="hint">v가 +이면 가까워짐(소리가 높아짐), −이면 멀어짐(소리가 낮아짐)이에요.</p>
+  </div>
+  <h3 style="margin:18px 0 8px">우리 실험에서 찾은 한계와 앱의 해결</h3>
+  <div class="two">
+    <div class="feat"><span class="tag">해결 ① · 정지 보정과 신뢰 한계</span><h3>느린 속력이 믿을 만한지 모른다</h3>
+      <p><b>근거</b> phyphox에서 폰이 정지해 있어도 진동수가 4000 Hz에서 −1.2 ~ +0.9 Hz 벗어났어요. 느리게(약 0.1 m/s) 조건의 Δf는 약 1 Hz라 이 흔들림과 구별되지 않았고, 오차율이 27~53%였어요. f₀를 다른 방법(Audio Autocorrelation 3999.2 Hz)으로 재서 넣으면 느린 조건 속력이 2배 이상 달라졌어요.</p>
+      <p><b>해결</b> 측정 직전에 같은 앱·같은 계산으로 3초 동안 정지 상태를 재서 f₀와 흔들림 σ를 구해요. 신뢰 한계(2σ)보다 작은 Δf에는 "정지와 구별 안 됨" 경고를 띄우고, 믿을 수 있는 최소 속력과 f₀ 1 Hz 오차가 속력에 주는 영향을 보여 줘요.</p></div>
+    <div class="feat"><span class="tag">해결 ② · 보간 FFT</span><h3>FFT 칸 간격보다 작은 변화가 안 보인다</h3>
+      <p><b>근거</b> FFT 칸 간격은 48000 ÷ 8192 ≈ 5.86 Hz인데, 우리 느린 조건의 Δf는 약 1 Hz, 중간도 2 Hz 정도라 1칸보다 작았어요. 칸 값만 쓰면 그래프가 계단이 되고 작은 Δf는 0이 돼요.</p>
+      <p><b>해결</b> 소리에 한닝 창을 씌우고 0을 덧붙여(4배) FFT를 촘촘하게 계산한 뒤, 가장 큰 점과 양옆 두 점으로 포물선을 그려 꼭짓점을 진짜 진동수로 써요. 검증 탭에서 칸 값 오차 약 1.7 Hz가 약 0.002 Hz로 줄어드는 것을 확인할 수 있어요.</p></div>
+    <div class="feat"><span class="tag">해결 ③ · 원운동 자동 분석</span><h3>봉우리를 눈으로 읽고, 바퀴 수를 손으로 센다</h3>
+      <p><b>근거</b> 원운동 그래프에서 f_max·f_min을 눈으로 고르기 어려웠어요. 스톱워치로 잰 회전 주기와 그래프의 봉우리 간격이 최대 약 30% 달랐어요(1초 2바퀴 2·3회차는 5.6초 동안 봉우리 13개).</p>
+      <p><b>해결</b> 그래프의 출렁임에서 회전 주기 T를 직접 찾고, 봉우리·골을 자동으로 골라 평균 f_max·f_min, 도플러 속력, 2πr/T 속력을 한 번에 계산해요. 스톱워치 값과 그래프 주기도 비교해 줘요.</p></div>
+    <div class="feat"><span class="tag">그림 · 포물선 보간</span><h3>칸 사이의 진짜 봉우리 찾기</h3>
+      <svg viewBox="0 0 320 170" width="100%" role="img" aria-label="FFT 칸 세 개와 포물선 꼭짓점">
+        <line x1="20" y1="150" x2="305" y2="150" stroke="#26357a"/>
+        <g fill="#7c86b3"><rect x="40" y="128" width="26" height="22"/><rect x="82" y="96" width="26" height="54"/><rect x="124" y="38" width="26" height="112"/><rect x="166" y="52" width="26" height="98"/><rect x="208" y="112" width="26" height="38"/><rect x="250" y="136" width="26" height="14"/></g>
+        <path d="M86 112 Q140 -6 196 66" fill="none" stroke="#4fc1c6" stroke-width="3"/>
+        <line x1="149" y1="30" x2="149" y2="150" stroke="#f7e463" stroke-dasharray="4 4"/>
+        <circle cx="149" cy="30" r="5" fill="#f7e463"/>
+        <text x="156" y="22" fill="#eef2ff" font-size="12">꼭짓점 = 진짜 진동수</text>
+        <text x="20" y="166" fill="#9aa7d8" font-size="11">FFT 칸 (간격 = fs ÷ N)</text>
+      </svg></div>
+  </div>
+  <div class="card" style="margin-top:14px">
+    <h3>실험 순서 (폰 두 대)</h3>
+    <ol style="margin:0;padding-left:20px">
+      <li>음원 폰: <b>음원</b> 탭에서 f₀(예: 4000 Hz) 소리를 켜요. phyphox 주파수 발생기를 써도 돼요.</li>
+      <li>수신 폰: <b>측정</b> 탭에서 실험 종류·기온을 넣고 <b>마이크 켜기</b>.</li>
+      <li>두 폰을 모두 가만히 둔 채 <b>정지 보정 (3초)</b> → "측정한 f₀를 기준으로 쓰기".</li>
+      <li><b>기록 시작</b> → 1~2초 뒤 움직이기 → 멈추고 1~2초 뒤 <b>기록 정지</b>.</li>
+      <li><b>CSV 저장</b>, 그리고 <b>분석 탭으로 보내기</b> → 구간을 골라 속력·오차율 계산 → 결과 표에 추가.</li>
+    </ol>
+    <p class="hint">추천 설정: 직선은 창 8192·간격 50 ms, 원운동은 창 4096·간격 20 ms·범위 ±60 Hz(빨리 도는 동안 진동수가 크게 변하므로 창을 짧게). 마이크는 https 주소에서만 켜져요. claude.ai 미리보기 화면에서는 마이크가 막혀 있어 분석·검증·음원 탭만 쓸 수 있어요.</p>
+  </div>
+</section>
+</main>
+<footer>2508 김서율 · 역학과 에너지 「도플러 효과 측정 및 앱 제작」 수행평가 · AI(Claude)와 협업해 제작</footer>
+<script>
+{
+// ===== 도플러 정밀 측정기 : 계산 엔진 (core) =====
+// 화면(UI)과 상관없는 계산만 모아 둔 부분이다. 실제 앱과 검증 테스트(node)가 이 코드를 똑같이 쓴다.
+
+// ---------- 1. 기본 통계 ----------
+const mean = a => a.reduce((s, x) => s + x, 0) / a.length;
+const sd = a => { const m = mean(a); return Math.sqrt(a.reduce((s, x) => s + (x - m) ** 2, 0) / Math.max(1, a.length - 1)); };
+const median = a => { const b = [...a].sort((x, y) => x - y), n = b.length; return n % 2 ? b[(n - 1) / 2] : (b[n / 2 - 1] + b[n / 2]) / 2; };
+const finite = x => typeof x === 'number' && isFinite(x);
+
+// 소리 속력: V = 331 + 0.6T (교과서·활동지 식)
+const soundSpeed = T => 331 + 0.6 * T;
+
+// ---------- 2. 도플러 공식 ----------
+// who = 'observer'(관찰자 이동) | 'source'(음원 이동). 결과가 +이면 가까워짐, -이면 멀어짐.
+function dopplerSpeed(f, f0, V, who) {
+  return who === 'observer' ? V * (f - f0) / f0 : V * (f - f0) / f;
+}
+// 원운동: v ≈ V(f_max - f_min) / (2 f0)
+const circleSpeed = (fmax, fmin, f0, V) => V * (fmax - fmin) / (2 * f0);
+
+// ---------- 3. FFT (기수-2, 제자리 계산) ----------
+function makeFFT(M) {
+  const L = Math.round(Math.log2(M));
+  if (1 << L !== M) throw new Error('FFT 크기는 2의 거듭제곱이어야 함');
+  const cos = new Float64Array(M / 2), sin = new Float64Array(M / 2), rev = new Uint32Array(M);
+  for (let i = 0; i < M / 2; i++) { cos[i] = Math.cos(2 * Math.PI * i / M); sin[i] = Math.sin(2 * Math.PI * i / M); }
+  for (let i = 0; i < M; i++) { let x = i, y = 0; for (let b = 0; b < L; b++) { y = (y << 1) | (x & 1); x >>>= 1; } rev[i] = y; }
+  return function fft(re, im) {
+    for (let i = 0; i < M; i++) { const j = rev[i]; if (j > i) { let t = re[i]; re[i] = re[j]; re[j] = t; t = im[i]; im[i] = im[j]; im[j] = t; } }
+    for (let size = 2; size <= M; size <<= 1) {
+      const half = size >> 1, step = M / size;
+      for (let i = 0; i < M; i += size) {
+        for (let j = i, k = 0; j < i + half; j++, k += step) {
+          const l = j + half;
+          const tr = re[l] * cos[k] + im[l] * sin[k];
+          const ti = im[l] * cos[k] - re[l] * sin[k];
+          re[l] = re[j] - tr; im[l] = im[j] - ti; re[j] += tr; im[j] += ti;
+        }
+      }
+    }
+  };
+}
+
+// ---------- 4. 진동수 추정기 (기능 ②: FFT 계단 해결) ----------
+// N개 소리 샘플 → 한닝 창 → 0을 덧붙여(pad배) FFT → 탐색 범위 안 최댓값 → 포물선 보간
+// fBin  : 보간 없이 'FFT 칸'(간격 fs/N)에 맞춘 값  → 계단 모양 (비교용)
+// f     : 보간으로 찾은 꼭짓점 진동수 → 계단 없이 매끈
+function makeEstimator(N, pad, fs) {
+  const M = N * pad, fft = makeFFT(M);
+  const w = new Float64Array(N), re = new Float64Array(M), im = new Float64Array(M);
+  for (let i = 0; i < N; i++) w[i] = 0.5 - 0.5 * Math.cos(2 * Math.PI * i / (N - 1));
+  const df = fs / M;           // 0 덧붙인 FFT의 간격
+  const binHz = fs / N;        // 원래 FFT 칸 간격 (예: 48000/8192 = 5.86 Hz)
+  const P = k => re[k] * re[k] + im[k] * im[k];
+  function estimate(x, f0, range, minSnr) {
+    let m = 0; for (let i = 0; i < N; i++) m += x[i]; m /= N;
+    let ss = 0;
+    for (let i = 0; i < N; i++) { const v = x[i] - m; ss += v * v; re[i] = v * w[i]; im[i] = 0; }
+    re.fill(0, N); im.fill(0, N);
+    fft(re, im);
+    const kLo = Math.max(2, Math.floor((f0 - range) / df));
+    const kHi = Math.min(M / 2 - 2, Math.ceil((f0 + range) / df));
+    let kMax = kLo, pMax = -1, kRaw = kLo, pRaw = -1;
+    for (let k = kLo; k <= kHi; k++) {
+      const p = P(k);
+      if (p > pMax) { pMax = p; kMax = k; }
+      if (k % pad === 0 && p > pRaw) { pRaw = p; kRaw = k; }
+    }
+    // 잡음 수준: 탐색 범위 바깥까지 넓게 보고, 봉우리 주변(±3칸)은 빼고 중앙값
+    const span = Math.ceil((range + 200) / df), guard = 3 * pad, noise = [];
+    for (let k = Math.max(2, kLo - span); k <= Math.min(M / 2 - 2, kHi + span); k += 1) if (Math.abs(k - kMax) > guard) noise.push(P(k));
+    const nf = noise.length ? median(noise) : 1e-30;
+    const snr = 10 * Math.log10((pMax + 1e-30) / (nf + 1e-30));
+    // 포물선 보간 (로그 크기 세 점)
+    const a = 10 * Math.log10(P(kMax - 1) + 1e-30), b = 10 * Math.log10(pMax + 1e-30), c = 10 * Math.log10(P(kMax + 1) + 1e-30);
+    const den = a - 2 * b + c, d = den < 0 ? 0.5 * (a - c) / den : 0;
+    const edge = kMax <= kLo || kMax >= kHi;
+    const ok = snr >= minSnr && !edge;
+    return { f: ok ? (kMax + d) * df : NaN, fBin: ok ? kRaw * df : NaN, snr, rms: Math.sqrt(ss / N), ok, edge };
+  }
+  return { estimate, binHz, df, N, pad, fs };
+}
+
+// ---------- 5. 신뢰 한계 (기능 ①: 정지 보정) ----------
+// 정지 상태에서 잰 진동수들의 흔들림 σ → 신뢰 한계 Δf_lim = 2σ → 믿을 수 있는 최소 속력
+function calibrate(fs_, f0set, V) {
+  const a = fs_.filter(finite);
+  if (a.length < 5) return null;
+  const m = mean(a), s = sd(a);
+  const lim = Math.max(2 * s, 0.02);
+  return { n: a.length, f0: m, sigma: s, lim, diff: m - f0set, vmin: V * lim / m, f0Sens: V / m };
+}
+
+// ---------- 6. 직선 구간 분석 ----------
+function analyzeSegment(t, f, v, t1, t2, f0, V, who, calib) {
+  const fs_ = [], vs = [];
+  for (let i = 0; i < t.length; i++) if (t[i] >= t1 && t[i] <= t2 && finite(f[i])) { fs_.push(f[i]); if (v && finite(v[i])) vs.push(v[i]); }
+  if (fs_.length < 3) return { error: '선택한 구간에 값이 3개보다 적어요' };
+  const fm = mean(fs_), dF = fm - f0;
+  const speed = dopplerSpeed(fm, f0, V, who);
+  const res = { n: fs_.length, t1, t2, fMean: fm, fSd: sd(fs_), dF, dir: dF >= 0 ? '가까워짐' : '멀어짐', speed: Math.abs(speed),
+    vPhy: vs.length ? Math.abs(mean(vs)) : NaN, f0Sens: V / fm };
+  if (calib) { res.lim = calib.lim; res.fStill = calib.f0; res.reliable = Math.abs(fm - calib.f0) >= calib.lim; }
+  return res;
+}
+
+// 움직인 구간 자동 찾기: 0.5초 이동 중앙값이 f0에서 th 이상 벗어난 가장 큰 덩어리
+function autoSegment(t, f, f0, th, dirWanted) {
+  const idx = []; for (let i = 0; i < t.length; i++) if (finite(f[i])) idx.push(i);
+  if (idx.length < 10) return null;
+  const tv = idx.map(i => t[i]), fv = idx.map(i => f[i]);
+  const rm = tv.map((x, j) => { const w = []; for (let k = j; k >= 0 && tv[k] >= x - 0.25; k--) w.push(fv[k]); for (let k = j + 1; k < tv.length && tv[k] <= x + 0.25; k++) w.push(fv[k]); return median(w) - f0; });
+  const runs = []; let cur = null;
+  for (let j = 0; j < tv.length; j++) {
+    const s = rm[j] > th ? 1 : rm[j] < -th ? -1 : 0;
+    if (s && (dirWanted === 0 || s === dirWanted)) {
+      if (cur && cur.s === s && tv[j] - cur.t2 <= 0.3) { cur.t2 = tv[j]; cur.area += Math.abs(rm[j]); }
+      else { cur = { s, t1: tv[j], t2: tv[j], area: Math.abs(rm[j]) }; runs.push(cur); }
+    }
+  }
+  const good = runs.filter(r => r.t2 - r.t1 >= 0.4).sort((a, b) => b.area - a.area);
+  return good.length ? [good[0].t1, good[0].t2] : null;
+}
+
+// ---------- 7. 원운동 자동 분석 (기능 ③) ----------
+function medfilt3(a) { const n = a.length, o = a.slice(); for (let i = 1; i < n - 1; i++) { const x = a[i - 1], y = a[i], z = a[i + 1]; o[i] = Math.max(Math.min(x, y), Math.min(Math.max(x, y), z)); } return o; }
+// scipy.signal.find_peaks(distance=d)와 같은 방식: 높은 봉우리부터 남기고 가까운 것은 지움
+function findPeaks(y, dist) {
+  const pk = [], n = y.length; let i = 1;
+  while (i < n - 1) {
+    if (y[i - 1] < y[i]) { let a = i + 1; while (a < n - 1 && y[a] === y[i]) a++; if (y[a] < y[i]) { pk.push(Math.floor((i + a - 1) / 2)); i = a; } }
+    i++;
+  }
+  const keep = pk.map(() => true), order = pk.map((_, j) => j).sort((p, q) => y[pk[q]] - y[pk[p]]);
+  for (const j of order) { if (!keep[j]) continue; for (let k = j - 1; k >= 0 && pk[j] - pk[k] < dist; k--) keep[k] = false; for (let k = j + 1; k < pk.length && pk[k] - pk[j] < dist; k++) keep[k] = false; }
+  return pk.filter((_, j) => keep[j]);
+}
+// 진동수 그래프의 출렁임(회전) 주기 찾기: 0.3~6 Hz 사이에서 가장 센 성분
+function rotationFreq(y, dt) {
+  const n = y.length, m = mean(y), x = y.map((v, i) => (v - m) * (0.5 - 0.5 * Math.cos(2 * Math.PI * i / (n - 1))));
+  const pow = fq => { let r = 0, s = 0; for (let i = 0; i < n; i++) { const ph = 2 * Math.PI * fq * i * dt; r += x[i] * Math.cos(ph); s += x[i] * Math.sin(ph); } return r * r + s * s; };
+  let best = 0.3, bp = -1;
+  for (let fq = 0.3; fq <= 6; fq += 0.01) { const p = pow(fq); if (p > bp) { bp = p; best = fq; } }
+  for (let fq = best - 0.01; fq <= best + 0.01; fq += 0.0005) { const p = pow(fq); if (p > bp) { bp = p; best = fq; } }
+  // 절반 진동수가 거의 같은 세기면 그쪽이 진짜 회전 주기 (배음을 고르는 실수 방지)
+  let hb = 0; for (let fq = best / 2 * 0.9; fq <= best / 2 * 1.1; fq += 0.002) hb = Math.max(hb, pow(fq));
+  if (best / 2 >= 0.3 && hb > 0.6 * bp) best = best / 2;
+  return best;
+}
+
+// 원운동 구간 자동 찾기: 0.6초 창에서 빈 값(NaN)이 적고 진동수가 크게 출렁이는 가장 긴 덩어리
+function autoCircle(t, f) {
+  const n = t.length; if (n < 30) return null;
+  const st = [], okv = [];
+  for (let i = 0; i < n; i++) {
+    const w = []; let tot = 0;
+    for (let k = i; k >= 0 && t[k] >= t[i] - 0.3; k--) { tot++; if (finite(f[k])) w.push(f[k]); }
+    for (let k = i + 1; k < n && t[k] <= t[i] + 0.3; k++) { tot++; if (finite(f[k])) w.push(f[k]); }
+    okv.push(w.length / tot); st.push(w.length > 4 ? sd(w) : 0);
+  }
+  const good = st.filter((x, i) => okv[i] > 0.7);
+  if (!good.length) return null;
+  const th = Math.max(1, 0.35 * median(good.filter(x => x > median(good)).concat([median(good)])));
+  let best = null, cur = null;
+  for (let i = 0; i < n; i++) {
+    const on = okv[i] > 0.7 && st[i] > th;
+    if (on) { if (cur && t[i] - cur.t2 <= 0.4) cur.t2 = t[i]; else { cur = { t1: t[i], t2: t[i] }; } if (!best || cur.t2 - cur.t1 > best.t2 - best.t1) best = cur; }
+  }
+  return best && best.t2 - best.t1 > 1 ? [best.t1, best.t2] : null;
+}
+function analyzeCircle(t, f, t1, t2, f0, V, v) {
+  const tt = [], ff = [], vv = [];
+  for (let i = 0; i < t.length; i++) if (t[i] >= t1 && t[i] <= t2 && finite(f[i])) { tt.push(t[i]); ff.push(f[i]); vv.push(v && finite(v[i]) ? v[i] : NaN); }
+  if (tt.length < 30) return { error: '선택한 구간에 값이 너무 적어요 (30개 이상 필요)' };
+  const diffs = []; for (let i = 1; i < t.length; i++) diffs.push(t[i] - t[i - 1]);
+  const dt = median(diffs);
+  const nU = Math.ceil((tt[tt.length - 1] - tt[0]) / dt);
+  const tu = [], fu = [], vu = []; let j = 0;
+  for (let i = 0; i < nU; i++) { const x = tt[0] + i * dt; while (j < tt.length - 2 && tt[j + 1] < x) j++; const r = Math.max(0, Math.min(1, (x - tt[j]) / (tt[j + 1] - tt[j]))); tu.push(x); fu.push(ff[j] + (ff[j + 1] - ff[j]) * r); vu.push(vv[j] + (vv[j + 1] - vv[j]) * r); }
+  const fr = rotationFreq(fu, dt), T = 1 / fr;
+  const ys = medfilt3(fu), c = median(ys), d = Math.floor(0.6 * T / dt);
+  const pk = findPeaks(ys, d).filter(i => ys[i] > c);
+  const tr = findPeaks(ys.map(v => -v), d).filter(i => ys[i] < c);
+  if (pk.length < 2 || tr.length < 2) return { error: '봉우리를 충분히 찾지 못했어요. 구간을 넓혀 보세요' };
+  const pv = pk.map(i => ys[i]), tv = tr.map(i => ys[i]);
+  const fmax = mean(pv), fmin = mean(tv);
+  const gaps = []; for (let k = 1; k < pk.length; k++) gaps.push(tu[pk[k]] - tu[pk[k - 1]]);
+  // phyphox(기록) 속력도 같은 방법으로: 속력 그래프의 + 봉우리와 − 골 크기의 평균
+  let vPhy = NaN;
+  if (vu.some(finite)) {
+    const vs = medfilt3(vu.map(x => finite(x) ? x : 0));
+    const vp = findPeaks(vs, d).filter(i => vs[i] > 0).map(i => vs[i]), vn = findPeaks(vs.map(x => -x), d).filter(i => vs[i] < 0).map(i => vs[i]);
+    if (vp.length && vn.length) vPhy = (mean(vp) - mean(vn)) / 2;
+  }
+  return { T, Tpk: median(gaps), nPk: pk.length, nTr: tr.length, fmax, fmin, fmaxSd: sd(pv), fminSd: sd(tv),
+    speed: circleSpeed(fmax, fmin, f0, V), vPhy, peaks: pk.map(i => [tu[i], ys[i]]), troughs: tr.map(i => [tu[i], ys[i]]), dt, t1, t2 };
+}
+
+// ---------- 8. CSV 읽기 (phyphox / 이 앱) ----------
+function parseCSV(text) {
+  const lines = text.replace(/^﻿/, '').split(/\r?\n/).filter(l => l.trim() && !l.startsWith('#'));
+  if (lines.length < 3) throw new Error('줄 수가 너무 적어요');
+  const sep = [',', ';', '\t'].map(s => [s, lines[0].split(s).length]).sort((a, b) => b[1] - a[1])[0][0];
+  const head = lines[0].split(sep).map(h => h.replace(/^"|"$/g, '').trim());
+  const find = re => head.findIndex(h => re.test(h));
+  let ti = find(/time|시간|^t\b/i); if (ti < 0) ti = 0;
+  let fi = find(/frequency|진동수|^f \(hz\)|^f_보간/i); if (fi < 0) fi = 1;
+  const vi = find(/speed|속력|속도|^v\b/i);
+  const t = [], f = [], v = [];
+  for (const l of lines.slice(1)) {
+    const c = l.split(sep).map(x => x.replace(/^"|"$/g, '').trim());
+    const num = s => (s === '' || /nan/i.test(s)) ? NaN : Number(s.replace(',', '.'));
+    const tv = num(c[ti]); if (!finite(tv)) continue;
+    t.push(tv); f.push(num(c[fi])); v.push(vi >= 0 ? num(c[vi]) : NaN);
+  }
+  return { t, f, v: v.some(finite) ? v : null, head, cols: { ti, fi, vi } };
+}
+
+// ---------- 9. 검증용 가짜 소리 만들기 ----------
+function mulberry32(a) { return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+// kind: 'still' | 'line' | 'circle'. 받는 쪽에서 들리는 진동수 truth(t)를 정하고, 위상을 적분해 소리를 만든다.
+function makeScenario(o) {
+  const { fSrc, V, who } = o;
+  const fFrom = vr => who === 'observer' ? fSrc * (V - vr) / V : fSrc * V / (V + vr); // vr>0 : 멀어짐
+  let truth, dur;
+  if (o.kind === 'still') { dur = o.dur || 6; truth = () => fSrc; }
+  else if (o.kind === 'line') {
+    const a = 1.5, b = a + o.move, c = b + 1, d = c + o.move; dur = d + 1.5;
+    truth = tt => tt < a ? fSrc : tt < b ? fFrom(-o.v) : tt < c ? fSrc : tt < d ? fFrom(o.v) : fSrc;
+  } else {
+    const w = 2 * Math.PI / o.T, t0 = 1.5; dur = t0 + o.turns * o.T + 1;
+    const R = tt => { const th = tt < t0 ? 0 : w * (tt - t0); return Math.hypot(o.D - o.r * Math.cos(th), o.r * Math.sin(th)); };
+    truth = tt => { const h = 1e-4; return fFrom((R(tt + h) - R(tt - h)) / (2 * h)); };
+  }
+  return { truth, dur };
+}
+function synthSignal(sc, fs, snrDb, seed) {
+  const n = Math.round(sc.dur * fs), x = new Float32Array(n), rnd = mulberry32(seed || 7);
+  const sigma = Math.sqrt(0.5 / 10 ** (snrDb / 10));
+  let ph = 0;
+  for (let i = 0; i < n; i++) {
+    ph += 2 * Math.PI * sc.truth(i / fs) / fs; if (ph > 2 * Math.PI) ph -= 2 * Math.PI;
+    const g = Math.sqrt(-2 * Math.log(rnd() + 1e-12)) * Math.cos(2 * Math.PI * rnd());
+    x[i] = Math.sin(ph) + sigma * g;
+  }
+  return x;
+}
+// 만든 소리를 실제 앱과 똑같은 추정기로 hop마다 분석 (창의 가운데 시각으로 기록)
+function runOffline(x, fs, est, hopS, f0, range, minSnr, truth) {
+  const N = est.N, out = { t: [], f: [], fBin: [], fTrue: [], snr: [] };
+  for (let c = N; c <= x.length; c += Math.round(hopS * fs)) {
+    const r = est.estimate(x.subarray(c - N, c), f0, range, minSnr);
+    const tc = (c - N / 2) / fs;
+    out.t.push(tc); out.f.push(r.f); out.fBin.push(r.fBin); out.snr.push(r.snr); out.fTrue.push(truth ? truth(tc) : NaN);
+  }
+  return out;
+}
+
+const DopplerCore = { mean, sd, median, finite, soundSpeed, dopplerSpeed, circleSpeed, makeFFT, makeEstimator, calibrate,
+  analyzeSegment, autoSegment, autoCircle, medfilt3, findPeaks, rotationFreq, analyzeCircle, parseCSV, makeScenario, synthSignal, runOffline };
+
+
+// ===== 도플러 정밀 측정기 : 화면(UI) =====
+const C = DopplerCore;
+const $ = s => document.querySelector(s);
+const fx = (x, d) => C.finite(x) ? x.toFixed(d) : '—';
+const sgn = (x, d) => C.finite(x) ? (x >= 0 ? '+' : '−') + Math.abs(x).toFixed(d) : '—';
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+
+// ---------- 저장(설정·결과 표) : 이 기기 브라우저에만 ----------
+const store = {
+  get(k, d) { try { const v = localStorage.getItem('doppler.' + k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem('doppler.' + k, JSON.stringify(v)); } catch (e) { } }
+};
+const S = Object.assign({ mode: 'source', who: 'source', f0: 4000, T: 20, N: 8192, range: 30, hop: 50, snr: 12 }, store.get('settings', {}));
+const Vs = () => C.soundSpeed(S.T);
+const whoNow = () => S.mode === 'circle' ? S.who : S.mode;
+
+// ---------- 파일 저장 (claude.ai에서는 downloads 기능, 그 밖에는 보통 다운로드) ----------
+let dl = null;
+if (window.claude && window.claude.use) window.claude.use('downloads').then(x => { dl = x; }).catch(() => { });
+async function saveText(name, text) {
+  if (dl) { try { await dl.save({ filename: name, data: '﻿' + text }); return true; } catch (e) { } }
+  try {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob(['﻿' + text], { type: 'text/csv;charset=utf-8' }));
+    a.download = name; document.body.appendChild(a); a.click();
+    setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000); return true;
+  } catch (e) { return false; }
+}
+const stamp = () => { const d = new Date(), p = n => String(n).padStart(2, '0'); return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`; };
+
+// ---------- 그래프 (캔버스) ----------
+class Chart {
+  // 그래프 한 개. 끌면 이동, 두 손가락 벌리기·마우스 휠은 확대/축소, 두 번 누르면 전체 보기.
+  // mode 'select'이면 한 손가락으로 끄는 동작은 '구간 고르기'가 된다 (확대는 그대로 가능).
+  constructor(cv, o) {
+    this.cv = cv; this.o = o || {}; this.d = { series: [] }; this.sel = null; this.box = null;
+    this.view = null; this.mode = this.o.mode || 'pan'; this.ptrs = new Map(); this.g0 = null; this.pinch = null; this.peers = []; this.lastTap = 0;
+    cv.style.touchAction = 'none';
+    this.ro = new ResizeObserver(() => this.draw()); this.ro.observe(cv);
+    cv.addEventListener('pointerdown', e => this.down(e));
+    cv.addEventListener('pointermove', e => this.move(e));
+    ['pointerup', 'pointercancel'].forEach(n => cv.addEventListener(n, e => this.up(e)));
+    cv.addEventListener('wheel', e => { e.preventDefault(); const r = cv.getBoundingClientRect(), f = e.deltaY > 0 ? 1.2 : 1 / 1.2; this.zoomAt(e.clientX - r.left, e.clientY - r.top, e.shiftKey ? 1 : f, e.shiftKey ? f : 1); }, { passive: false });
+    cv.addEventListener('dblclick', () => this.reset());
+  }
+  tAt(e) { if (!this.box) return null; const r = this.cv.getBoundingClientRect(), b = this.box; const x = Math.max(b.L, Math.min(b.R, e.clientX - r.left)); return b.x0 + (x - b.L) / (b.R - b.L) * (b.x1 - b.x0); }
+  set(d) { this.d = d; this.draw(); }
+  ensureView() { if (!this.view && this.box) { const b = this.box; this.view = { x0: b.x0, x1: b.x1, y0: b.y0, y1: b.y1 }; } return this.view; }
+  changed(xMoved) { if (this.o.onUser) this.o.onUser(); if (xMoved) for (const p of this.peers) p.syncX(this.view.x0, this.view.x1); this.draw(); }
+  syncX(x0, x1) { if (!this.ensureView()) return; this.view.x0 = x0; this.view.x1 = x1; this.draw(); }
+  pan(dx, dy) {
+    const v = this.ensureView(), b = this.box; if (!v) return;
+    const sx = (v.x1 - v.x0) / (b.R - b.L), sy = (v.y1 - v.y0) / (b.B - b.T);
+    v.x0 -= dx * sx; v.x1 -= dx * sx; v.y0 += dy * sy; v.y1 += dy * sy; this.changed(dx !== 0);
+  }
+  zoomAt(px, py, fx, fy) {
+    const v = this.ensureView(), b = this.box; if (!v) return;
+    const t = v.x0 + (Math.max(b.L, Math.min(b.R, px)) - b.L) / (b.R - b.L) * (v.x1 - v.x0);
+    const y = v.y1 - (Math.max(b.T, Math.min(b.B, py)) - b.T) / (b.B - b.T) * (v.y1 - v.y0);
+    if (fx !== 1 && (v.x1 - v.x0) * fx > 0.05) { v.x0 = t - (t - v.x0) * fx; v.x1 = t + (v.x1 - t) * fx; }
+    if (fy !== 1 && (v.y1 - v.y0) * fy > 1e-4) { v.y0 = y - (y - v.y0) * fy; v.y1 = y + (v.y1 - y) * fy; }
+    this.changed(fx !== 1);
+  }
+  zoomCenter(fx, fy) { const b = this.box; if (b) this.zoomAt((b.L + b.R) / 2, (b.T + b.B) / 2, fx, fy); }
+  reset(noPeers) { this.view = null; if (!noPeers) { for (const p of this.peers) p.reset(true); if (this.o.onReset) this.o.onReset(); } this.draw(); }
+  down(e) {
+    this.cv.setPointerCapture(e.pointerId); this.ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (this.ptrs.size === 1) this.g0 = { x: e.clientX, y: e.clientY, t: this.tAt(e), moved: false };
+    if (this.ptrs.size === 2) { const [a, c] = [...this.ptrs.values()]; this.pinch = { dx: Math.abs(a.x - c.x), dy: Math.abs(a.y - c.y), mx: (a.x + c.x) / 2, my: (a.y + c.y) / 2 }; if (this.g0) this.g0.moved = true; }
+  }
+  move(e) {
+    const prev = this.ptrs.get(e.pointerId); if (!prev) return;
+    this.ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (this.ptrs.size === 2 && this.pinch) {
+      const [a, c] = [...this.ptrs.values()], p = this.pinch, r = this.cv.getBoundingClientRect();
+      const dx = Math.abs(a.x - c.x), dy = Math.abs(a.y - c.y), mx = (a.x + c.x) / 2, my = (a.y + c.y) / 2;
+      const fx = p.dx > 40 && dx > 40 ? p.dx / dx : 1, fy = p.dy > 40 && dy > 40 ? p.dy / dy : 1;
+      this.pan(mx - p.mx, my - p.my); this.zoomAt(mx - r.left, my - r.top, fx, fy);
+      this.pinch = { dx, dy, mx, my }; return;
+    }
+    if (this.ptrs.size !== 1 || !this.g0) return;
+    if (Math.abs(e.clientX - this.g0.x) + Math.abs(e.clientY - this.g0.y) > 5) this.g0.moved = true;
+    if (!this.g0.moved) return;
+    if (this.mode === 'select') { const t = this.tAt(e); if (t != null && this.g0.t != null) { this.sel = [Math.min(this.g0.t, t), Math.max(this.g0.t, t)]; this.draw(); } }
+    else this.pan(e.clientX - prev.x, e.clientY - prev.y);
+  }
+  up(e) {
+    this.ptrs.delete(e.pointerId); if (this.ptrs.size < 2) this.pinch = null;
+    if (this.ptrs.size) return;
+    const g0 = this.g0; this.g0 = null; if (!g0) return;
+    if (this.mode === 'select' && g0.moved && this.sel && this.o.onSelect) this.o.onSelect(this.sel);
+    if (!g0.moved) { const now = performance.now(); if (now - this.lastTap < 350) { this.reset(); this.lastTap = 0; } else this.lastTap = now; }
+  }
+  draw() {
+    const cv = this.cv, W = cv.clientWidth, H = cv.clientHeight; if (!W || !H) return;
+    const dpr = window.devicePixelRatio || 1; cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+    const g = cv.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
+    const d = this.d, narrow = W < 520;
+    const L = narrow ? 50 : 60, R = W - 12, T = 22, B = H - 24;
+    let x0, x1, y0, y1;
+    if (this.view) ({ x0, x1, y0, y1 } = this.view);
+    else {
+      // x 범위
+      x0 = Infinity; x1 = -Infinity;
+      for (const s of d.series) for (const t of s.t) { if (t < x0) x0 = t; if (t > x1) x1 = t; }
+      if (d.xr) [x0, x1] = d.xr; if (!(x1 > x0)) { x0 = 0; x1 = 10; }
+      // y 범위 : 튀는 값에 끌려가지 않게 1~99% 구간
+      let ys = [];
+      for (const s of d.series) if (s.fit !== false) s.t.forEach((t, i) => { const y = s.y[i]; if (t >= x0 && t <= x1 && C.finite(y)) ys.push(y); });
+      (d.fitY || []).forEach(y => C.finite(y) && ys.push(y));
+      if (ys.length) { ys.sort((a, b) => a - b); y0 = ys[Math.floor(ys.length * 0.01)]; y1 = ys[Math.ceil(ys.length * 0.99) - 1]; (d.fitY || []).forEach(y => { if (C.finite(y)) { y0 = Math.min(y0, y); y1 = Math.max(y1, y); } }); }
+      else { y0 = 0; y1 = 1; }
+      const ms = d.minSpan || 1, mid = (y0 + y1) / 2; if (y1 - y0 < ms) { y0 = mid - ms / 2; y1 = mid + ms / 2; }
+      const pad = (y1 - y0) * 0.08; y0 -= pad; y1 += pad;
+    }
+    const X = t => L + (t - x0) / (x1 - x0) * (R - L), Y = y => B - (y - y0) / (y1 - y0) * (B - T);
+    this.box = { L, R, T, B, x0, x1, y0, y1 };
+    // 눈금
+    const nice = (span, n) => { const r = span / n, p = 10 ** Math.floor(Math.log10(r)), m = r / p; return (m < 1.5 ? 1 : m < 3 ? 2 : m < 7 ? 5 : 10) * p; };
+    g.font = `12px "Red Hat Display", sans-serif`; g.lineWidth = 1;
+    const ty = nice(y1 - y0, narrow ? 4 : 6), tx = nice(x1 - x0, narrow ? 4 : 8);
+    const yd = Math.max(0, -Math.floor(Math.log10(ty))), xd = Math.max(0, -Math.floor(Math.log10(tx)));
+    g.strokeStyle = css('--line'); g.fillStyle = css('--muted'); g.textAlign = 'right'; g.textBaseline = 'middle';
+    for (let y = Math.ceil(y0 / ty) * ty; y <= y1; y += ty) { g.beginPath(); g.moveTo(L, Y(y)); g.lineTo(R, Y(y)); g.stroke(); g.fillText(y.toFixed(yd), L - 6, Y(y)); }
+    g.textAlign = 'center'; g.textBaseline = 'top';
+    for (let x = Math.ceil(x0 / tx) * tx; x <= x1; x += tx) g.fillText(x.toFixed(xd), X(x), B + 5);
+    g.textAlign = 'left'; g.textBaseline = 'top'; g.fillText(d.yLabel || '', L + 4, 4); g.textAlign = 'right'; g.fillText(this.view ? 't (s) · 확대 중' : 't (s)', R, 4);
+    g.save(); g.beginPath(); g.rect(L, T - 2, R - L, B - T + 4); g.clip();
+    if (d.band) { g.fillStyle = d.band.color; g.fillRect(L, Y(d.band.y2), R - L, Y(d.band.y1) - Y(d.band.y2)); }
+    const sel = this.sel || d.sel; if (sel) { g.fillStyle = 'rgba(79,193,198,.18)'; g.fillRect(X(sel[0]), T, X(sel[1]) - X(sel[0]), B - T); }
+    for (const h of d.hlines || []) { g.strokeStyle = h.color; g.setLineDash([6, 5]); g.lineWidth = 1.4; g.beginPath(); g.moveTo(L, Y(h.y)); g.lineTo(R, Y(h.y)); g.stroke(); g.setLineDash([]); }
+    for (const s of d.series) {
+      g.strokeStyle = s.color; g.lineWidth = s.w || 1.8; g.globalAlpha = s.alpha || 1; g.beginPath(); let on = false, py = 0;
+      for (let i = 0; i < s.t.length; i++) {
+        const y = s.y[i]; if (!C.finite(y)) { on = false; continue; }
+        const px = X(s.t[i]), pY = Y(y);
+        if (!on) { g.moveTo(px, pY); on = true; } else if (s.step) { g.lineTo(px, py); g.lineTo(px, pY); } else g.lineTo(px, pY);
+        py = pY;
+      }
+      g.stroke(); g.globalAlpha = 1;
+    }
+    for (const m of d.marks || []) { g.fillStyle = m.color; for (const [t, y] of m.pts) { const px = X(t), pY = Y(y), s = 6 * m.dir; g.beginPath(); g.moveTo(px, pY); g.lineTo(px - 5, pY - s); g.lineTo(px + 5, pY - s); g.closePath(); g.fill(); } }
+    g.restore();
+    if (!d.series.some(s => s.t.length) && (d.empty || '').trim()) { g.font = '14px "Noto Sans KR", sans-serif'; const tw = g.measureText(d.empty).width, cx = (L + R) / 2, cy = T + (B - T) * 0.3; g.fillStyle = css('--panel'); g.fillRect(cx - tw / 2 - 10, cy - 13, tw + 20, 26); g.fillStyle = css('--muted'); g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(d.empty, cx, cy); }
+  }
+}
+// 그래프 아래 도구 버튼 (시간·세로 확대/축소, 전체 보기)
+function bindTools(el, charts, extra) {
+  el.addEventListener('click', e => {
+    const b = e.target.closest('button[data-z]'); if (!b) return;
+    const z = b.dataset.z, main = charts[0];
+    if (z === 'x+') main.zoomCenter(1 / 1.5, 1); else if (z === 'x-') main.zoomCenter(1.5, 1);
+    else if (z === 'y+' || z === 'y-') charts.forEach(c => c.zoomCenter(1, z === 'y+' ? 1 / 1.5 : 1.5));
+    else if (z === 'fit') main.reset();
+    else if (extra && extra[z]) extra[z](b);
+  });
+}
+
+// ---------- 탭 ----------
+document.querySelectorAll('nav button').forEach(b => b.addEventListener('click', () => {
+  document.querySelectorAll('nav button').forEach(x => x.setAttribute('aria-selected', x === b));
+  document.querySelectorAll('.tab').forEach(t => t.classList.toggle('show', t.id === 'tab-' + b.dataset.tab));
+  [chF, chV, chA, chT].forEach(c => c.draw());
+}));
+
+// ================= 측정 =================
+const chF = new Chart($('#cvF'), { onUser: () => { Lv.follow = false; followBtn(); } }), chV = new Chart($('#cvV'), { onUser: () => { Lv.follow = false; followBtn(); } });
+chF.peers = [chV]; chV.peers = [chF];
+const Lv = { ctx: null, stream: null, an: null, buf: null, est: null, timer: null, rec: false, t0: 0, pt0: 0,
+  pre: { t: [], f: [], fb: [], v: [] }, data: { t: [], f: [], fb: [], v: [], snr: [] }, cal: null, calRun: null, last: null, dirty: true, wake: null, follow: true };
+function followBtn() { const b = $('#bFollow'); if (b) { b.classList.toggle('on', Lv.follow); b.textContent = Lv.follow ? '실시간 따라가는 중' : '실시간 따라가기'; } }
+function liveFollow(on) { Lv.follow = on; chF.reset(true); chV.reset(true); followBtn(); Lv.dirty = true; }
+const msg = t => { $('#msg').textContent = t || ''; };
+
+function bindSettings() {
+  const map = { sMode: 'mode', sWho: 'who', sF0: 'f0', sT: 'T', sN: 'N', sRange: 'range', sHop: 'hop', sSnr: 'snr' };
+  for (const [id, k] of Object.entries(map)) {
+    const el = $('#' + id); el.value = S[k];
+    el.addEventListener('change', () => {
+      const v = el.tagName === 'SELECT' && isNaN(+el.value) ? el.value : +el.value;
+      if (typeof v === 'number' && !C.finite(v)) { el.value = S[k]; return; }
+      S[k] = v;
+      if (k === 'mode' && v === 'circle') { Object.assign(S, { N: 4096, hop: 20, range: 60 }); ['sN', 'sHop', 'sRange'].forEach(i => $('#' + i).value = S[map[i]]); msg('원운동 추천 설정(창 4096, 간격 20 ms, 범위 ±60 Hz)으로 바꿨어요.'); }
+      if (k === 'mode' && v !== 'circle' && S.N === 4096) { Object.assign(S, { N: 8192, hop: 50, range: 30 }); ['sN', 'sHop', 'sRange'].forEach(i => $('#' + i).value = S[map[i]]); msg('직선 추천 설정(창 8192, 간격 50 ms, 범위 ±30 Hz)으로 바꿨어요.'); }
+      if (k === 'f0' || k === 'T') Lv.cal = null;
+      store.set('settings', S); applyAudio(); showInfo(); renderCal(); Lv.dirty = true;
+    });
+  }
+}
+function showInfo() {
+  const fs = Lv.ctx ? Lv.ctx.sampleRate : 48000, bin = fs / S.N;
+  $('#lWho').style.display = S.mode === 'circle' ? '' : 'none';
+  $('#info').innerHTML = `V = 331 + 0.6 × ${fx(S.T, 1)} = <b>${fx(Vs(), 1)} m/s</b> · FFT 칸 간격 = ${fs} ÷ ${S.N} = <b>${fx(bin, 2)} Hz</b> (보간 없이 잴 수 있는 최소 속력 ≈ ${fx(Vs() * bin / 2 / S.f0, 3)} m/s) · 창 길이 ${fx(S.N / fs * 1000, 0)} ms`;
+}
+function applyAudio() {
+  if (!Lv.ctx) return;
+  Lv.an.fftSize = S.N; Lv.buf = new Float32Array(S.N); Lv.est = C.makeEstimator(S.N, 4, Lv.ctx.sampleRate);
+  clearInterval(Lv.timer); Lv.timer = setInterval(tick, S.hop);
+}
+async function micStart() {
+  msg('');
+  if (!window.isSecureContext) return msg('마이크는 https 주소에서만 켜져요.');
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return msg('이 화면에서는 마이크 입력을 쓸 수 없어요. GitHub Pages 주소로 열어 주세요. (분석·검증·음원 탭은 쓸 수 있어요)');
+  try { Lv.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } }); }
+  catch (e) { return msg(e.name === 'NotAllowedError' ? '마이크 권한이 막혀 있어요. 브라우저 주소창의 권한 설정을 확인하세요. claude.ai 미리보기 화면에서는 마이크를 쓸 수 없어요.' : '마이크를 열 수 없어요: ' + e.message); }
+  Lv.ctx = new (window.AudioContext || window.webkitAudioContext)(); await Lv.ctx.resume();
+  const src = Lv.ctx.createMediaStreamSource(Lv.stream);
+  Lv.an = Lv.ctx.createAnalyser(); Lv.an.smoothingTimeConstant = 0; src.connect(Lv.an);
+  applyAudio(); Lv.pt0 = Lv.ctx.currentTime;
+  try { Lv.wake = await navigator.wakeLock.request('screen'); } catch (e) { }
+  $('#bMic').textContent = '마이크 끄기'; $('#bMic').classList.remove('main'); ['#bRec', '#bCal'].forEach(s => $(s).disabled = false);
+  $('#micPill').textContent = `마이크 켜짐 · ${Lv.ctx.sampleRate} Hz`; $('#micPill').classList.add('on'); showInfo();
+}
+function micStop() {
+  if (Lv.rec) recToggle();
+  clearInterval(Lv.timer); Lv.stream && Lv.stream.getTracks().forEach(t => t.stop()); Lv.ctx && Lv.ctx.close();
+  Lv.ctx = null; Lv.calRun = null; try { Lv.wake && Lv.wake.release(); } catch (e) { }
+  $('#bMic').textContent = '마이크 켜기'; $('#bMic').classList.add('main'); ['#bRec', '#bCal'].forEach(s => $(s).disabled = true);
+  $('#micPill').textContent = '마이크 꺼짐'; $('#micPill').classList.remove('on'); $('#bCal').textContent = '정지 보정 (3초)';
+}
+function tick() {
+  if (!Lv.ctx) return;
+  const now = Lv.ctx.currentTime; Lv.an.getFloatTimeDomainData(Lv.buf);
+  const r = Lv.est.estimate(Lv.buf, S.f0, S.range, S.snr);
+  const tc = now - S.N / 2 / Lv.ctx.sampleRate;
+  const v = C.finite(r.f) ? C.dopplerSpeed(r.f, S.f0, Vs(), whoNow()) : NaN;
+  Lv.last = { f: r.f, fb: r.fBin, snr: r.snr, v, edge: r.edge };
+  if (Lv.calRun) { if (C.finite(r.f)) Lv.calRun.f.push(r.f); const left = Lv.calRun.until - now; $('#bCal').textContent = left > 0 ? `보정 중… ${left.toFixed(1)}초` : '정지 보정 (3초)'; if (left <= 0) finishCal(); }
+  const p = Lv.pre, tp = tc - Lv.pt0; p.t.push(tp); p.f.push(r.f); p.fb.push(r.fBin); p.v.push(v);
+  while (p.t.length && p.t[0] < tp - 12) { p.t.shift(); p.f.shift(); p.fb.shift(); p.v.shift(); }
+  if (Lv.rec) { const d = Lv.data; d.t.push(tc - Lv.t0); d.f.push(r.f); d.fb.push(r.fBin); d.v.push(v); d.snr.push(r.snr); }
+  Lv.dirty = true;
+}
+function recToggle() {
+  if (!Lv.rec) {
+    Lv.data = { t: [], f: [], fb: [], v: [], snr: [] }; Lv.t0 = Lv.ctx.currentTime; Lv.rec = true; liveFollow(true);
+    $('#bRec').textContent = '■ 기록 정지'; $('#bRec').classList.add('rec'); ['#bSave', '#bToA', '#bClr'].forEach(s => $(s).disabled = true);
+    Lv.meta = { f0: S.f0, T: S.T, V: Vs(), mode: S.mode, who: whoNow(), N: S.N, fs: Lv.ctx.sampleRate, cal: Lv.cal };
+  } else {
+    Lv.rec = false; $('#bRec').textContent = '● 기록 시작'; $('#bRec').classList.remove('rec'); liveFollow(false);
+    const ok = Lv.data.t.length > 5; ['#bSave', '#bToA'].forEach(s => $(s).disabled = !ok); $('#bClr').disabled = !Lv.data.t.length;
+    msg(ok ? `기록 ${Lv.data.t.length}개 (${fx(Lv.data.t[Lv.data.t.length - 1], 1)}초) 저장됨. CSV 저장이나 분석 탭으로 보내기를 누르세요.` : '');
+  }
+  Lv.dirty = true;
+}
+function startCal() { if (!Lv.ctx) return; Lv.calRun = { until: Lv.ctx.currentTime + 3, f: [] }; msg('두 폰을 움직이지 말고 기다려 주세요…'); }
+function finishCal() {
+  const c = C.calibrate(Lv.calRun.f, S.f0, Vs()); Lv.calRun = null;
+  if (!c) { msg('소리를 잘 못 받았어요. 음원 소리가 켜져 있는지, 음량과 f₀ 설정을 확인하세요.'); return; }
+  Lv.cal = c; msg(''); renderCal(); Lv.dirty = true;
+}
+function renderCal() {
+  const c = Lv.cal, el = $('#calCard'); el.hidden = !c; if (!c) return;
+  const err = Math.abs(c.diff) * c.f0Sens;
+  el.innerHTML = `<h3>정지 보정 결과 (기능 ①)</h3>
+  <div class="kv"><div><span>같은 앱으로 잰 f₀</span><b>${fx(c.f0, 2)} Hz</b></div><div><span>설정값과 차이</span><b>${sgn(c.diff, 2)} Hz</b></div>
+  <div><span>흔들림 σ (n=${c.n})</span><b>${fx(c.sigma, 3)} Hz</b></div><div><span>신뢰 한계 2σ</span><b>${fx(c.lim, 3)} Hz</b></div>
+  <div><span>믿을 수 있는 최소 속력</span><b>${fx(c.vmin, 4)} m/s</b></div><div><span>f₀ 1 Hz 오차 → 속력 오차</span><b>${fx(c.f0Sens, 3)} m/s</b></div></div>
+  <div class="calc">v_min = V × 2σ ÷ f₀ = ${fx(Vs(), 1)} × ${fx(c.lim, 3)} ÷ ${fx(c.f0, 2)} = ${fx(c.vmin, 4)} m/s</div>
+  <p class="hint">지금 설정한 f₀를 그대로 쓰면 속력이 최대 약 ${fx(err, 3)} m/s 틀릴 수 있어요. Δf가 ±${fx(c.lim, 3)} Hz 안이면 "정지와 구별 안 됨"으로 표시돼요.</p>
+  ${Math.abs(c.diff) > 0.005 ? `<button class="btn main" id="bUseF0">측정한 f₀ ${fx(c.f0, 2)} Hz를 기준으로 쓰기</button>` : ''}`;
+  const b = $('#bUseF0'); if (b) b.addEventListener('click', () => { S.f0 = +c.f0.toFixed(2); $('#sF0').value = S.f0; store.set('settings', S); c.diff = 0; renderCal(); showInfo(); });
+}
+function liveRender() {
+  if (Lv.dirty) {
+    Lv.dirty = false;
+    const l = Lv.last, c = Lv.cal;
+    if (l && C.finite(l.f)) {
+      const dF = l.f - S.f0, near = dF >= 0;
+      $('#rF').textContent = l.f.toFixed(2); $('#rDf').textContent = sgn(dF, 2) + ' Hz'; $('#rDf').className = near ? 'near' : 'far';
+      $('#rV').textContent = sgn(l.v, 3) + ' m/s'; $('#rV').className = near ? 'near' : 'far'; $('#rDir').textContent = near ? '가까워짐' : '멀어짐';
+      $('#rBin').textContent = fx(l.fb, 2) + ' Hz'; $('#rSnr').textContent = fx(l.snr, 0) + ' dB';
+      const rel = $('#rRel');
+      if (!c) { rel.className = 'badge'; rel.textContent = '정지 보정 전 — 믿을 수 있는지 모름'; }
+      else if (Math.abs(l.f - c.f0) >= c.lim) { rel.className = 'badge ok'; rel.textContent = '✓ 정지와 구별됨 (믿을 수 있음)'; }
+      else { rel.className = 'badge no'; rel.textContent = `정지와 구별 안 됨 (속력 < ${fx(c.vmin, 3)} m/s)`; }
+    } else if (l) {
+      $('#rF').textContent = '----.--'; $('#rSnr').textContent = fx(l.snr, 0) + ' dB';
+      $('#rRel').className = 'badge no'; $('#rRel').textContent = l.edge ? '탐색 범위 밖이에요 (f₀·범위 확인)' : '소리가 약해요 (음량·거리 확인)';
+    }
+    const show = (Lv.rec || Lv.data.t.length) ? Lv.data : Lv.pre;
+    const tEnd = show.t.length ? show.t[show.t.length - 1] : 10;
+    const xr = Lv.follow && (Lv.rec || show === Lv.pre) ? [Math.max(0, tEnd - 12), Math.max(12, tEnd)] : null;
+    const band = c ? { y1: c.f0 - c.lim, y2: c.f0 + c.lim, color: 'rgba(247,228,99,.18)' } : null;
+    chF.set({ series: [{ t: show.t, y: show.fb, color: css('--bin'), w: 1.2, step: true, fit: false }, { t: show.t, y: show.f, color: css('--near'), w: 2 }],
+      hlines: [{ y: S.f0, color: css('--ref') }], band, fitY: [S.f0], minSpan: 4, xr, yLabel: '진동수 (Hz)', empty: '마이크를 켜면 여기에 진동수가 그려져요' });
+    chV.set({ series: [{ t: show.t, y: show.v, color: css('--near'), w: 1.8 }], hlines: [{ y: 0, color: css('--ref') }],
+      band: c ? (() => { const vc = C.dopplerSpeed(c.f0, S.f0, Vs(), whoNow()); return { y1: vc - c.vmin, y2: vc + c.vmin, color: 'rgba(247,228,99,.18)' }; })() : null, fitY: [0], minSpan: 0.2, xr, yLabel: '속력 (m/s, +가 가까워짐)', empty: ' ' });
+  }
+  requestAnimationFrame(liveRender);
+}
+function liveCSV() {
+  const d = Lv.data, m = Lv.meta || {};
+  const lines = [`# 도플러 정밀 측정기 기록 ${stamp()}`, `# f0=${m.f0} Hz, T=${m.T} C, V=${fx(m.V, 1)} m/s, 종류=${m.mode}, 움직인 폰=${m.who}, N=${m.N}, fs=${m.fs}` + (m.cal ? `, 정지 보정 f0=${fx(m.cal.f0, 3)} sigma=${fx(m.cal.sigma, 4)}` : ''),
+    't (s),f_보간 (Hz),f_FFT칸 (Hz),df (Hz),v (m/s),SNR (dB)'];
+  d.t.forEach((t, i) => lines.push([t.toFixed(4), fx(d.f[i], 4), fx(d.fb[i], 3), C.finite(d.f[i]) ? (d.f[i] - m.f0).toFixed(4) : '', fx(d.v[i], 5), fx(d.snr[i], 1)].map(x => x === '—' ? 'NaN' : x).join(',')));
+  return lines.join('\n');
+}
+$('#bMic').addEventListener('click', () => Lv.ctx ? micStop() : micStart());
+$('#bRec').addEventListener('click', recToggle);
+$('#bCal').addEventListener('click', startCal);
+$('#bSave').addEventListener('click', async () => { const ok = await saveText(`doppler_${stamp()}.csv`, liveCSV()); msg(ok ? 'CSV 저장을 요청했어요.' : '이 화면에서는 저장할 수 없어요.'); });
+$('#bToA').addEventListener('click', () => {
+  const m = Lv.meta || {};
+  addSet({ name: `측정 ${stamp().slice(9)} (${m.mode === 'circle' ? '원운동' : '직선'})`, t: Lv.data.t.slice(), f: Lv.data.f.slice(), v: Lv.data.v.slice(), kind: 'app' },
+    { mode: m.mode, f0: m.f0, T: m.T });
+  goTab('analyze');
+});
+const goTab = n => document.querySelector(`nav button[data-tab=${n}]`).click();
+
+// ================= 분석 =================
+const A = { sets: [], cur: -1, sel: null, still: null, res: null, rows: store.get('rows', []) };
+const chA = new Chart($('#cvA'), { mode: 'select', onSelect: s => { A.sel = s; runAnalysis(); } });
+bindTools($('#toolsM'), [chF, chV], { follow: () => liveFollow(true) });
+bindTools($('#toolsA'), [chA], { sel: () => aMode('select'), pan: () => aMode('pan') });
+function aMode(m) { chA.mode = m; $('#toolsA [data-z=sel]').classList.toggle('on', m === 'select'); $('#toolsA [data-z=pan]').classList.toggle('on', m === 'pan'); $('#aHint').innerHTML = m === 'select' ? '그래프를 <b>가로로 끌어서</b> 계산할 구간을 고르세요. 두 손가락으로 벌리거나 마우스 휠로 확대할 수 있어요.' : '그래프를 끌어서 <b>이동</b>하고, 두 손가락 벌리기·마우스 휠로 확대해요. 다 보면 "구간 선택"을 누르세요.'; }
+const AI = { aMode: 'mode', aF0: 'f0', aT: 'T', aDist: 'dist', aTime: 'time', aR: 'r', aTurns: 'turns', aTurnTime: 'turnTime' };
+const AS = Object.assign({ mode: 'source', f0: 4000, T: 20, dist: 1, time: '', r: 0.265, turns: 10, turnTime: '' }, store.get('aset', {}));
+for (const [id, k] of Object.entries(AI)) {
+  const el = $('#' + id); el.value = AS[k];
+  el.addEventListener('change', () => { AS[k] = k === 'mode' ? el.value : (el.value === '' ? '' : +el.value); store.set('aset', AS); if (k === 'mode') modeVis(); if (k === 'f0' || k === 'T') A.still = null; renderStill(); runAnalysis(); });
+}
+function modeVis() {
+  const c = AS.mode === 'circle';
+  document.querySelectorAll('.cir').forEach(e => e.style.display = c ? '' : 'none');
+  document.querySelectorAll('.lin').forEach(e => e.style.display = c ? 'none' : '');
+}
+function addSet(ds, cond) {
+  A.sets.push(ds); A.cur = A.sets.length - 1; A.sel = null; A.still = null; chA.view = null; chA.sel = null;
+  if (cond) { for (const k of ['mode', 'f0', 'T']) if (cond[k] != null) { AS[k] = cond[k]; $('#' + Object.keys(AI).find(i => AI[i] === k)).value = cond[k]; } store.set('aset', AS); modeVis(); }
+  renderSets(); renderStill(); runAnalysis();
+}
+function renderSets() {
+  $('#aSet').innerHTML = A.sets.length ? A.sets.map((s, i) => `<option value="${i}">${esc(s.name)}</option>`).join('') : '<option value="">불러온 데이터 없음</option>';
+  $('#aSet').value = A.sets.length ? A.cur : ''; $('#aDel').disabled = !A.sets.length;
+}
+$('#aSet').addEventListener('change', e => { if (e.target.value === '') return; A.cur = +e.target.value; A.sel = null; chA.view = null; chA.sel = null; A.still = null; renderStill(); runAnalysis(); });
+$('#aFile').addEventListener('change', async e => {
+  for (const file of e.target.files) {
+    try { const d = C.parseCSV(await file.text()); const nm = A.sets.some(s => s.name === file.name) ? `${file.name} (${A.sets.length + 1})` : file.name; addSet({ name: nm, t: d.t, f: d.f, v: d.v, kind: 'csv' }); }
+    catch (err) { $('#aRes').innerHTML = `<p class="msg">${esc(file.name)}: 읽을 수 없어요 (${esc(err.message)})</p>`; }
+  }
+  e.target.value = '';
+});
+$('#aFromLive').addEventListener('click', () => { if (Lv.data.t.length > 5) $('#bToA').click(); else $('#aRes').innerHTML = '<p class="msg">측정 탭에서 먼저 기록해 주세요.</p>'; });
+const curSet = () => A.sets[A.cur];
+const aV = () => C.soundSpeed(+AS.T);
+$('#aAuto').addEventListener('click', () => {
+  const d = curSet(); if (!d) return;
+  if (AS.mode === 'circle') { A.sel = C.autoCircle(d.t, d.f); if (!A.sel) { $('#aRes').innerHTML = '<p class="msg">출렁이는 구간을 자동으로 못 찾았어요. 직접 끌어서 골라 주세요.</p>'; return; } }
+  else { const th = Math.max(A.still ? A.still.lim : 0, 0.5); const s = C.autoSegment(d.t, d.f, +AS.f0, th, 0); if (!s) { $('#aRes').innerHTML = '<p class="msg">움직인 구간을 자동으로 못 찾았어요. 직접 끌어서 골라 주세요.</p>'; return; } const cut = Math.min(0.3, 0.1 * (s[1] - s[0])); A.sel = [s[0] + cut, s[1] - cut]; }
+  chA.sel = A.sel; runAnalysis();
+});
+$('#aAll').addEventListener('click', () => { const d = curSet(); if (!d) return; A.sel = [d.t[0], d.t[d.t.length - 1]]; chA.sel = A.sel; runAnalysis(); });
+$('#aStill').addEventListener('click', () => {
+  const d = curSet(); if (!d || !A.sel) return;
+  const fs_ = d.f.filter((f, i) => d.t[i] >= A.sel[0] && d.t[i] <= A.sel[1]);
+  A.still = C.calibrate(fs_, +AS.f0, aV()); if (!A.still) $('#aRes').innerHTML = '<p class="msg">정지 구간에 값이 너무 적어요.</p>'; renderStill(); runAnalysis();
+});
+function renderStill() {
+  const c = A.still, el = $('#aStillCard'); el.hidden = !c; if (!c) return;
+  el.innerHTML = `<h3>정지 구간 (기능 ①)</h3><div class="kv"><div><span>정지 평균</span><b>${fx(c.f0, 2)} Hz</b></div><div><span>f₀와 차이</span><b>${sgn(c.diff, 2)} Hz</b></div><div><span>흔들림 σ</span><b>${fx(c.sigma, 3)} Hz</b></div><div><span>신뢰 한계 2σ</span><b>${fx(c.lim, 3)} Hz</b></div><div><span>믿을 수 있는 최소 속력</span><b>${fx(c.vmin, 4)} m/s</b></div></div>
+  <p class="hint">구간의 |Δf|가 신뢰 한계보다 작으면 결과에 "믿기 어려움"이 표시돼요. 정지 평균이 f₀와 다르면 그 차이만큼 느린 속력이 크게 틀릴 수 있어요(1 Hz → ${fx(c.f0Sens, 3)} m/s).</p>
+  <button class="btn" id="aUseStill">정지 평균 ${fx(c.f0, 2)} Hz를 f₀로 쓰기</button>`;
+  $('#aUseStill').addEventListener('click', () => { AS.f0 = +c.f0.toFixed(3); $('#aF0').value = AS.f0; store.set('aset', AS); A.still = null; runAnalysis(); el.hidden = true; });
+}
+function runAnalysis() {
+  const d = curSet(), V = aV(), f0 = +AS.f0;
+  $('#aV').innerHTML = `V = 331 + 0.6 × ${fx(+AS.T, 1)} = <b>${fx(V, 1)} m/s</b>`;
+  if (!d) { chA.set({ series: [], empty: 'CSV를 열거나 측정 기록을 가져오세요' }); return; }
+  const s = A.sel; A.res = null; let marks = [], html = '';
+  if (s) {
+    if (AS.mode === 'circle') {
+      const r = C.analyzeCircle(d.t, d.f, s[0], s[1], f0, V, d.v);
+      if (r.error) html = `<p class="msg">${r.error}</p>`;
+      else {
+        marks = [{ pts: r.peaks, color: '#ffffff', dir: 1 }, { pts: r.troughs, color: css('--far'), dir: -1 }];
+        const R = +AS.r, vg = 2 * Math.PI * R / r.T, Tsw = +AS.turnTime / +AS.turns, vsw = C.finite(Tsw) && Tsw > 0 ? 2 * Math.PI * R / Tsw : NaN;
+        const err = C.finite(vsw) ? Math.abs(r.speed - vsw) / vsw * 100 : NaN, errG = Math.abs(r.speed - vg) / vg * 100;
+        A.res = { kind: '원운동', t1: s[0], t2: s[1], f0, fA: r.fmax, fB: r.fmin, V, v: r.speed, vPhy: r.vPhy, vInd: vsw, err, rel: '' };
+        html = `<h3>원운동 결과 (기능 ③)</h3>
+        <div class="kv"><div><span>봉우리 평균 f_max (${r.nPk}개)</span><b>${fx(r.fmax, 2)} Hz</b></div><div><span>골 평균 f_min (${r.nTr}개)</span><b>${fx(r.fmin, 2)} Hz</b></div>
+        <div><span>그래프에서 찾은 회전 주기</span><b>${fx(r.T, 3)} s</b></div><div><span>스톱워치 주기</span><b>${C.finite(Tsw) ? fx(Tsw, 3) + ' s' : '입력 없음'}</b></div>
+        <div><span>도플러로 구한 속력</span><b class="near">${fx(r.speed, 3)} m/s</b></div><div><span>2πr ÷ T(스톱워치)</span><b>${fx(vsw, 3)} m/s</b></div><div><span>phyphox·기록 속력 (봉우리 평균)</span><b>${fx(r.vPhy, 3)} m/s</b></div></div>
+        <div class="calc">v = V (f_max − f_min) ÷ (2f₀) = ${fx(V, 1)} × (${fx(r.fmax, 2)} − ${fx(r.fmin, 2)}) ÷ (2 × ${fx(f0, 2)}) = <b>${fx(r.speed, 3)} m/s</b></div>
+        ${C.finite(vsw) ? `<div class="calc">독립 측정 v = 2πr ÷ T = 2π × ${fx(R, 3)} ÷ ${fx(Tsw, 3)} = ${fx(vsw, 3)} m/s &nbsp;→&nbsp; 오차율 = |${fx(r.speed, 3)} − ${fx(vsw, 3)}| ÷ ${fx(vsw, 3)} × 100 = <b>${fx(err, 1)} %</b></div>` : '<p class="hint">바퀴 수와 그 시간을 넣으면 독립 측정 속력과 오차율이 나와요.</p>'}
+        <div class="calc">그래프 주기로 구한 v = 2π × ${fx(R, 3)} ÷ ${fx(r.T, 3)} = ${fx(vg, 3)} m/s (도플러 속력과 차이 ${fx(errG, 1)} %)${C.finite(Tsw) ? ` · 스톱워치 주기와 그래프 주기 차이 ${fx(Math.abs(Tsw - r.T) / r.T * 100, 1)} %` : ''}</div>`;
+      }
+    } else {
+      const r = C.analyzeSegment(d.t, d.f, d.v, s[0], s[1], f0, V, AS.mode, A.still);
+      if (r.error) html = `<p class="msg">${r.error}</p>`;
+      else {
+        const vInd = +AS.dist / +AS.time, ok = C.finite(vInd) && vInd > 0, err = ok ? Math.abs(r.speed - vInd) / vInd * 100 : NaN;
+        const near = r.dF >= 0, fml = AS.mode === 'observer' ? 'V (f − f₀) ÷ f₀' : 'V (f − f₀) ÷ f', den = AS.mode === 'observer' ? f0 : r.fMean;
+        const rel = r.reliable == null ? '' : r.reliable ? '믿을 수 있음' : '믿기 어려움';
+        A.res = { kind: `직선 ${r.dir}`, t1: s[0], t2: s[1], f0, fA: near ? r.fMean : NaN, fB: near ? NaN : r.fMean, V, v: r.speed, vPhy: r.vPhy, vInd: ok ? vInd : NaN, err, rel };
+        html = `<h3>직선 구간 결과 (${r.dir})</h3>
+        <div class="kv"><div><span>구간</span><b>${fx(s[0], 2)}–${fx(s[1], 2)} s</b></div><div><span>${near ? 'f_max' : 'f_min'} (구간 평균, n=${r.n})</span><b>${fx(r.fMean, 2)} Hz</b></div>
+        <div><span>Δf</span><b class="${near ? 'near' : 'far'}">${sgn(r.dF, 2)} Hz</b></div><div><span>앱이 계산한 속력</span><b class="${near ? 'near' : 'far'}">${fx(r.speed, 3)} m/s</b></div>
+        <div><span>phyphox·기록 속력</span><b>${fx(r.vPhy, 3)} m/s</b></div><div><span>독립 측정 속력</span><b>${ok ? fx(vInd, 3) + ' m/s' : '입력 없음'}</b></div></div>
+        <div class="calc">v = ${fml} = ${fx(V, 1)} × (${fx(r.fMean, 2)} − ${fx(f0, 2)}) ÷ ${fx(den, 2)} = <b>${sgn(C.dopplerSpeed(r.fMean, f0, V, AS.mode), 3)} m/s</b></div>
+        ${ok ? `<div class="calc">독립 측정 v = ${fx(+AS.dist, 2)} ÷ ${fx(+AS.time, 2)} = ${fx(vInd, 3)} m/s &nbsp;→&nbsp; 오차율 = |${fx(r.speed, 3)} − ${fx(vInd, 3)}| ÷ ${fx(vInd, 3)} × 100 = <b>${fx(err, 1)} %</b></div>` : '<p class="hint">거리와 통과 시간을 넣으면 독립 측정 속력과 오차율이 나와요.</p>'}
+        <p class="hint">${r.reliable == null ? '정지 구간을 지정하면(이 구간을 정지 구간으로) 이 결과를 믿을 수 있는지 판정해요.' : r.reliable ? `✓ 정지 평균과의 차이 ${fx(Math.abs(r.fMean - r.fStill), 2)} Hz가 신뢰 한계 ${fx(r.lim, 2)} Hz보다 커요. 믿을 수 있어요.` : `정지 평균과의 차이 ${fx(Math.abs(r.fMean - r.fStill), 2)} Hz가 신뢰 한계 ${fx(r.lim, 2)} Hz보다 작아요. 정지와 구별되지 않아 믿기 어려워요.`}
+        f₀가 1 Hz 틀리면 이 속력은 ${fx(r.f0Sens, 3)} m/s(지금 속력의 ${fx(r.f0Sens / Math.max(r.speed, 1e-9) * 100, 0)} %) 달라져요.</p>`;
+      }
+    }
+  }
+  $('#aRes').innerHTML = html || '<p class="hint">그래프를 끌어서 구간을 고르거나 "자동 구간 찾기"를 누르세요.</p>';
+  $('#aAdd').disabled = !A.res;
+  chA.sel = s;
+  chA.set({ series: [{ t: d.t, y: d.f, color: css('--near'), w: 1.6 }], hlines: [{ y: f0, color: css('--ref') }], marks, fitY: [f0], minSpan: 4, yLabel: '진동수 (Hz)',
+    band: A.still ? { y1: A.still.f0 - A.still.lim, y2: A.still.f0 + A.still.lim, color: 'rgba(247,228,99,.18)' } : null });
+}
+const COLS = ['데이터', '종류', '구간 (s)', 'f₀ (Hz)', 'f_max (Hz)', 'f_min (Hz)', 'V (m/s)', '앱 속력 (m/s)', 'phyphox (m/s)', '독립 측정 (m/s)', '오차율 (%)', '신뢰'];
+const rowVals = r => [r.name, r.kind, `${fx(r.t1, 2)}–${fx(r.t2, 2)}`, fx(r.f0, 2), fx(r.fA, 2), fx(r.fB, 2), fx(r.V, 1), fx(r.v, 3), fx(r.vPhy, 3), fx(r.vInd, 3), fx(r.err, 1), r.rel || ''].map(x => x === '—' ? '-' : x);
+function renderRows() {
+  $('#aTable').innerHTML = `<tr><th>#</th>${COLS.map(c => `<th>${c}</th>`).join('')}<th></th></tr>` + (A.rows.length ? A.rows.map((r, i) => `<tr><td>${i + 1}</td>${rowVals(r).map(v => `<td>${esc(v)}</td>`).join('')}<td><button class="x" data-i="${i}" aria-label="${i + 1}번 줄 지우기">✕</button></td></tr>`).join('') : `<tr><td colspan="14" class="hint">아직 추가한 결과가 없어요.</td></tr>`);
+}
+$('#aAdd').addEventListener('click', () => { if (!A.res) return; A.rows.push(Object.assign({ name: curSet().name }, A.res)); store.set('rows', A.rows); renderRows(); });
+twoTap($('#aClear'), '표 비우기', () => { A.rows = []; store.set('rows', A.rows); renderRows(); });
+$('#aCopy').addEventListener('click', async () => {
+  const txt = ['#\t' + COLS.join('\t'), ...A.rows.map((r, i) => (i + 1) + '\t' + rowVals(r).join('\t'))].join('\n');
+  try { await navigator.clipboard.writeText(txt); $('#aCopyMsg').textContent = '복사했어요. 시트나 문서에 붙여 넣으세요.'; }
+  catch (e) { $('#aCopyMsg').innerHTML = '자동 복사가 막혀 있어요. 아래 글을 길게 눌러 복사하세요.<textarea style="width:100%;height:120px;margin-top:6px;background:var(--bg);color:var(--ink)">' + esc(txt) + '</textarea>'; }
+});
+$('#aCsv').addEventListener('click', () => saveText(`doppler_results_${stamp()}.csv`, ['#,' + COLS.join(','), ...A.rows.map((r, i) => (i + 1) + ',' + rowVals(r).map(v => /[,"]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v).join(','))].join('\n')));
+
+// ================= 음원 =================
+const Tn = { ctx: null, osc: null, gain: null };
+$('#tFreq').value = S.f0; $('#tF').textContent = S.f0;
+$('#tFreq').addEventListener('input', () => { const f = +$('#tFreq').value; if (!C.finite(f)) return; $('#tF').textContent = f; if (Tn.osc) Tn.osc.frequency.setValueAtTime(f, Tn.ctx.currentTime); });
+$('#tVol').addEventListener('input', () => { if (Tn.gain) Tn.gain.gain.setTargetAtTime(+$('#tVol').value, Tn.ctx.currentTime, 0.02); });
+$('#tPlay').addEventListener('click', async () => {
+  if (Tn.osc) { Tn.osc.stop(); Tn.ctx.close(); Tn.osc = null; $('#tPlay').textContent = '소리 켜기'; $('#tPlay').classList.add('main'); return; }
+  try {
+    Tn.ctx = new (window.AudioContext || window.webkitAudioContext)(); await Tn.ctx.resume();
+    Tn.osc = Tn.ctx.createOscillator(); Tn.gain = Tn.ctx.createGain(); Tn.osc.type = 'sine';
+    Tn.osc.frequency.value = +$('#tFreq').value || 4000; Tn.gain.gain.value = +$('#tVol').value;
+    Tn.osc.connect(Tn.gain).connect(Tn.ctx.destination); Tn.osc.start();
+    $('#tPlay').textContent = '소리 끄기'; $('#tPlay').classList.remove('main');
+  } catch (e) { $('#tPlay').textContent = '소리를 낼 수 없어요'; }
+});
+
+// ================= 검증 =================
+const chT = new Chart($('#cvT')); let vLast = null, marksT = [];
+bindTools($('#toolsT'), [chT]);
+function vVis() { const k = $('#vKind').value; document.querySelectorAll('.vl').forEach(e => e.style.display = k === 'line' ? '' : 'none'); document.querySelectorAll('.vc').forEach(e => e.style.display = k === 'circle' ? '' : 'none'); }
+$('#vKind').addEventListener('change', vVis);
+$('#vRun').addEventListener('click', () => {
+  $('#vMsg').textContent = '가짜 소리를 만들고 분석하는 중…'; $('#vRun').disabled = true;
+  setTimeout(() => { try { runVerify(); } catch (e) { $('#vMsg').textContent = '오류: ' + e.message; } $('#vRun').disabled = false; }, 30);
+});
+function runVerify() {
+  const fs = 48000, kind = $('#vKind').value, who = $('#vWho').value, V = Vs(), f0 = S.f0, fSrc = +$('#vSrc').value;
+  const o = { kind, fSrc, V, who, v: +$('#vV').value, move: 3, r: +$('#vR').value, T: +$('#vTp').value, D: +$('#vD').value, turns: 10, dur: 5 };
+  if (kind === 'circle' && !(o.D > o.r)) { $('#vMsg').textContent = '수신 폰은 원 바깥에 있어야 해요 (거리 > 반지름).'; return; }
+  const range = kind === 'circle' ? Math.max(S.range, 1.3 * fSrc * (2 * Math.PI * o.r / o.T) / V + 5) : S.range;
+  const sc = C.makeScenario(o), x = C.synthSignal(sc, fs, +$('#vSnr').value, 7), est = C.makeEstimator(S.N, 4, fs);
+  const hop = kind === 'circle' ? 0.01 : S.hop / 1000;
+  const out = C.runOffline(x, fs, est, hop, f0, range, S.snr, sc.truth);
+  vLast = { out, kind, f0, V, who };
+  const rows = [], pass = ok => ok ? '<span class="pass">통과</span>' : '<span class="fail">확인 필요</span>';
+  if (kind === 'still') {
+    const cal = C.calibrate(out.f, f0, V), fb = C.mean(out.fBin.filter(C.finite));
+    rows.push(['정지: 음원 진동수', fx(fSrc, 3) + ' Hz', fx(cal.f0, 3) + ' Hz', sgn(cal.f0 - fSrc, 3) + ' Hz', pass(Math.abs(cal.f0 - fSrc) < 0.05)]);
+    rows.push(['정지: FFT 칸 값만 쓸 때', fx(fSrc, 3) + ' Hz', fx(fb, 3) + ' Hz', sgn(fb - fSrc, 3) + ' Hz', '비교용']);
+    rows.push(['정지 Δf (보정 f₀ 기준)', '0 Hz', sgn(C.mean(out.f.filter(C.finite)) - cal.f0, 4) + ' Hz', `σ = ${fx(cal.sigma, 3)} Hz`, pass(true)]);
+    rows.push(['신뢰 한계 / 최소 속력', '—', `${fx(cal.lim, 3)} Hz / ${fx(cal.vmin, 4)} m/s`, `f₀ 1 Hz 오차 → ${fx(cal.f0Sens, 3)} m/s`, '정보']);
+  } else if (kind === 'line') {
+    const a = C.analyzeSegment(out.t, out.f, null, 1.8, 1.5 + o.move - 0.3, fSrc, V, who, null);
+    const b = C.analyzeSegment(out.t, out.f, null, 2.5 + o.move + 0.3, 2.5 + 2 * o.move - 0.3, fSrc, V, who, null);
+    const c = C.analyzeSegment(out.t, out.fBin, null, 1.8, 1.5 + o.move - 0.3, fSrc, V, who, null);
+    const e = x => Math.abs(x - o.v) / o.v * 100;
+    rows.push(['가까워질 때 속력', fx(o.v, 3) + ' m/s', fx(a.speed, 4) + ' m/s', fx(e(a.speed), 2) + ' %', pass(e(a.speed) < 2)]);
+    rows.push(['멀어질 때 속력', fx(o.v, 3) + ' m/s', fx(b.speed, 4) + ' m/s', fx(e(b.speed), 2) + ' %', pass(e(b.speed) < 2)]);
+    rows.push(['FFT 칸 값만 쓸 때 (가까워짐)', fx(o.v, 3) + ' m/s', fx(c.speed, 4) + ' m/s', fx(e(c.speed), 0) + ' %', '비교용']);
+    rows.push(['가까워질 때 진동수 f_max', fx(sc.truth(2.5), 3) + ' Hz', fx(a.fMean, 3) + ' Hz', sgn(a.fMean - sc.truth(2.5), 3) + ' Hz', pass(Math.abs(a.fMean - sc.truth(2.5)) < 0.05)]);
+  } else {
+    const r = C.analyzeCircle(out.t, out.f, 1.7, 1.5 + o.turns * o.T, fSrc, V), vt = 2 * Math.PI * o.r / o.T;
+    if (r.error) rows.push(['원운동', '—', r.error, '—', pass(false)]);
+    else {
+      const e = Math.abs(r.speed - vt) / vt * 100, eT = Math.abs(r.T - o.T) / o.T * 100;
+      rows.push(['원운동 속력 (도플러)', fx(vt, 3) + ' m/s', fx(r.speed, 3) + ' m/s', fx(e, 1) + ' %', pass(e < 5)]);
+      rows.push(['회전 주기 (그래프에서 찾음)', fx(o.T, 3) + ' s', fx(r.T, 3) + ' s', fx(eT, 2) + ' %', pass(eT < 2)]);
+      rows.push(['봉우리·골 개수', `${o.turns}바퀴`, `${r.nPk} / ${r.nTr}`, '—', pass(Math.abs(r.nPk - o.turns) <= 1)]);
+      marksT = [{ pts: r.peaks, color: '#ffffff', dir: 1 }, { pts: r.troughs, color: css('--far'), dir: -1 }];
+    }
+  }
+  $('#vTable').innerHTML = '<tr><th>검증 항목</th><th>참값</th><th>앱 결과</th><th>차이</th><th>판정</th></tr>' + rows.map(r => `<tr>${r.map(c => `<td>${c}</td>`).join('')}</tr>`).join('');
+  chT.set({ series: [{ t: out.t, y: out.fTrue, color: css('--ref'), w: 1.4 }, { t: out.t, y: out.fBin, color: css('--bin'), w: 1.2, step: true, fit: kind !== 'circle' }, { t: out.t, y: out.f, color: css('--near'), w: 2 }],
+    hlines: [{ y: f0, color: 'rgba(247,228,99,.5)' }], marks: kind === 'circle' ? marksT : [], fitY: [f0], minSpan: 3, yLabel: '진동수 (Hz)' });
+  $('#vMsg').textContent = `창 N = ${S.N} (FFT 칸 ${fx(fs / S.N, 2)} Hz), 0 덧붙임 4배, 갱신 ${hop * 1000} ms, 탐색 범위 ±${fx(range, 0)} Hz, 기준 f₀ = ${fSrc} Hz로 분석했어요.`;
+  $('#vToA').disabled = false;
+}
+$('#vToA').addEventListener('click', () => {
+  if (!vLast) return; const o = vLast.out;
+  addSet({ name: `검증용 가짜 소리 (${vLast.kind === 'circle' ? '원운동' : vLast.kind === 'line' ? '직선' : '정지'})`, t: o.t.slice(), f: o.f.slice(), v: null, kind: 'test' },
+    { mode: vLast.kind === 'circle' ? 'circle' : vLast.who, f0: +$('#vSrc').value, T: S.T });
+  goTab('analyze');
+});
+
+
+// ---------- 지우기 (두 번 눌러 확인) ----------
+function twoTap(btn, label, action) {
+  let armed = false, timer = null;
+  btn.addEventListener('click', () => {
+    if (!armed) { armed = true; btn.textContent = '한 번 더 누르면 지워져요'; btn.classList.add('warn'); timer = setTimeout(() => { armed = false; btn.textContent = label; btn.classList.remove('warn'); }, 3000); return; }
+    clearTimeout(timer); armed = false; btn.textContent = label; btn.classList.remove('warn'); action();
+  });
+}
+twoTap($('#bClr'), '기록 지우기', () => {
+  Lv.data = { t: [], f: [], fb: [], v: [], snr: [] }; Lv.meta = null; liveFollow(true);
+  ['#bSave', '#bToA', '#bClr'].forEach(s => $(s).disabled = true); msg('기록을 지웠어요.'); Lv.dirty = true;
+});
+twoTap($('#aDel'), '이 데이터 지우기', () => {
+  if (!A.sets.length) return;
+  A.sets.splice(A.cur, 1); A.cur = Math.min(A.cur, A.sets.length - 1); A.sel = null; chA.sel = null; A.still = null;
+  renderSets(); renderStill(); runAnalysis();
+});
+$('#aTable').addEventListener('click', e => { const b = e.target.closest('button.x'); if (!b) return; A.rows.splice(+b.dataset.i, 1); store.set('rows', A.rows); renderRows(); });
+
+// ---------- 시작 ----------
+bindSettings(); showInfo(); renderCal(); modeVis(); vVis(); renderRows(); runAnalysis();
+requestAnimationFrame(liveRender);
+
+}
+</script>
+</body>
+</html>
